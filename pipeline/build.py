@@ -1,0 +1,103 @@
+"""nasdaq/·kospi/의 계산 결과로 저장소 맨 위에 index.html, nasdaq100.html, kospi200.html을 만든다.
+
+각 페이지는 d3와 데이터를 모두 담은 독립 HTML이라 로그인 없이 어디서나 열린다.
+"""
+import csv
+import html
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+HERE = Path(__file__).parent
+SITE = HERE.parent
+D3 = (HERE / "vendor" / "d3.min.js").read_text(encoding="utf-8")
+NOW = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M")
+
+STYLE = """<style>
+:root{--font-anthropic-sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;
+--font-anthropic-serif:Georgia,"Nanum Myeongjo","Batang",serif;
+--color-fg:#191919;--color-fg-muted:#666;--color-bg:#fff;--color-panel:#fafafa;--color-border-line:#e5e5e5;
+--color-ok:#006c10;--color-warn:#a86a00;--color-bad:#c62828;
+--cds-gap-xs:4px;--cds-gap-sm:8px;--cds-gap-md:12px;--cds-gap-lg:16px;--cds-gap-xl:24px;--cds-pad-lg:16px;--cds-radius:8px;
+--cds-font-size-caption:12px;--cds-font-size-body:14px;--cds-font-size-heading:16px;--cds-font-size-title:28px;--cds-font-weight-medium:600;
+--cds-chart-grid:#eee;--cds-chart-axis:#c2c2c2;--cds-chart-reference:#999;--cds-chart-muted:#cfcfcf;--cds-chart-status-critical:#dc3c3d;
+--cds-text-secondary:#666;--cds-surface-popover:#fff;--cds-border:#ddd;--cds-shadow-popover:0 2px 8px rgba(0,0,0,.15)}
+body{margin:0;background:var(--color-bg);font-family:var(--font-anthropic-sans)}
+#dash-root{max-width:1200px;margin:0 auto;padding:24px 16px 48px}
+.site-nav{max-width:1200px;margin:0 auto;padding:12px 16px 0;font-size:13px}
+.site-nav a{color:#1757ac;margin-right:16px;text-decoration:none}
+.site-foot{max-width:1200px;margin:0 auto;padding:0 16px 32px;color:#666;font-size:12px}
+</style>"""
+
+DASH = """<script>
+const calcs = {}, draws = {};
+window.dash = {
+  colors: ['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17','#6a4ce2','#ec4647'],
+  data(id) {
+    if (DATA[id]) return { status: 'ok', data: DATA[id] };
+    if (calcs[id]) { const c = calcs[id]; return { status: 'ok', data: c.fn(...c.inputs.map(i => DATA[i])) }; }
+    return { status: 'missing', data: [] };
+  },
+  calc(id, o) { calcs[id] = o; },
+  loader() {}, onData(fn) { fn(); }, params() { return {}; }, setParams() {}, setLink() {},
+  draw(name, fn) {
+    if (fn) { draws[name] = fn; return; }
+    document.querySelectorAll(`[data-draw="${name}"]`).forEach(el => { try { draws[name](el); } catch (e) { console.error(name, e); } });
+  },
+};
+</script>"""
+
+RUN = """<script>
+const drawAll = () => Object.keys(draws).forEach(n => dash.draw(n));
+drawAll();
+let rt; let lastW = window.innerWidth;
+window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (window.innerWidth !== lastW) { lastW = window.innerWidth; drawAll(); } }, 150); });
+</script>"""
+
+NAV = ('<nav class="site-nav"><a href="index.html">목록</a><a href="nasdaq100.html">나스닥100</a>'
+       '<a href="kospi200.html">코스피200</a></nav>')
+
+
+def foot(src, end):
+    return (f'<p class="site-foot">과거 1년 성과 지표이며 투자 권유가 아닙니다. 가격 자료 출처: {src}. '
+            f'데이터 기준일 {end} · 마지막 업데이트 {NOW} (한국 시간, 평일 매일 자동 갱신)</p>')
+
+
+def build(folder, out_name, title, src):
+    d = HERE / folder
+    meta = json.loads((d / "site_meta.json").read_text(encoding="utf-8"))
+    page = (d / "template.html").read_text(encoding="utf-8")
+    notes = "\n      ".join(f"<li>{html.escape(n)}</li>" for n in meta["notes"])
+    for k, v in {"START": meta["start"], "END": meta["end"], "N": str(meta["n"]), "RF": f"{meta['rf']:.2f}",
+                 "RF_LAST": meta.get("rf_last", ""), "EXTREME": html.escape(meta["extreme"]), "NOTES": notes}.items():
+        page = page.replace("{{" + k + "}}", v)
+    assert "{{" not in page, f"unfilled placeholder in {folder}"
+    stats = json.loads((d / "web_stats.json").read_text(encoding="utf-8"))["rows"]
+    with open(d / "web_prices.csv", encoding="utf-8") as f:
+        prices = list(csv.DictReader(f))
+    data = json.dumps({"stats": stats, "prices": prices}, ensure_ascii=False).replace("</", "<\\/")
+    doc = ("<!DOCTYPE html><html lang='ko'><head><meta charset='utf-8'>"
+           "<meta name='viewport' content='width=device-width, initial-scale=1'>"
+           f"<title>{title}</title>{STYLE}</head><body>{NAV}"
+           f"<script>{D3}</script><script>const DATA = {data};</script>{DASH}"
+           f"<div id='dash-root'>{page}</div>{RUN}{foot(src, meta['end'])}</body></html>")
+    (SITE / out_name).write_text(doc, encoding="utf-8")
+    print(out_name, f"{len(doc) / 1e6:.2f} MB", meta["end"])
+    return meta
+
+
+mn = build("nasdaq", "nasdaq100.html", "나스닥100 종목·주가·샤프지수 비교", "Yahoo Finance")
+mk = build("kospi", "kospi200.html", "코스피200 종목·주가·샤프지수 비교", "네이버 금융")
+
+index = f"""<!DOCTYPE html><html lang='ko'><head><meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'><title>샤프지수 대시보드</title>{STYLE}
+<style>.cards{{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:24px}}
+.cards a{{display:block;padding:20px;border:1px solid var(--color-border-line);border-radius:8px;background:var(--color-panel);color:var(--color-fg);text-decoration:none}}
+.cards a:hover{{border-color:#257de0}} .cards b{{font-size:18px}} .cards span{{display:block;color:#666;font-size:13px;margin-top:6px}}
+h1{{font-family:var(--font-anthropic-serif);font-weight:400}}</style></head><body><div id='dash-root'>
+<h1>종목·주가·샤프지수 대시보드</h1><p style='color:#666;font-size:14px'>최근 1년 일별 주가로 계산한 종목별 샤프 지수를 비교합니다.</p>
+<div class='cards'><a href='nasdaq100.html'><b>나스닥100</b><span>{mn['n']}개 종목 · 무위험수익률 미국 13주 국채 · {mn['end']} 기준</span></a>
+<a href='kospi200.html'><b>코스피200</b><span>{mk['n']}개 종목 · 무위험수익률 한국 3개월 금리 · {mk['end']} 기준</span></a></div>
+</div>{foot('Yahoo Finance(나스닥100), 네이버 금융(코스피200)', max(mn['end'], mk['end']))}</body></html>"""
+(SITE / "index.html").write_text(index, encoding="utf-8")
+print("index.html")
