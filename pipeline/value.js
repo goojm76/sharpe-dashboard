@@ -67,7 +67,7 @@
     else if (g != null) o.GImp = g;
     else if (roe == null || roe <= 0) o.GImpNote = 'ROE 자료가 없거나 음수: 성장이 가치를 바꾸지 않는 가정이라 역산 불가';
     else if (roe < K) o.GImpNote = 'ROE < k: 성장할수록 가치가 줄어 이 주가를 성장으로 설명할 수 없음';
-    else o.GImpNote = `-50% ~ 300% 범위 밖`;
+    else o.GImpNote = `−50% ~ 300% 범위 밖`;
     return o;
   });
 

@@ -5,6 +5,7 @@
 자료가 부족하면 아무것도 쓰지 않고 실패(exit 1)해서 사이트에는 이전 데이터가 남는다.
 """
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -113,7 +114,7 @@ top = max(stocks, key=lambda r: r["AnnReturn"])
 meta = {
     "start": f"{start:%Y-%m-%d}", "end": f"{end:%Y-%m-%d}", "n": len(stocks),
     "rf": round(float(irx.reindex(px.index).mean()), 2), "extreme": f"{top['Ticker']} {top['AnnReturn']:+.0%}",
-    "notes": notes,
+    "notes": [re.sub(r"(?<![\d\w])-(?=\d)", "−", n) for n in notes],  # 음수 부호를 − 로
 }
 
 # 6) 쓰기

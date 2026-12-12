@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang='ko'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>코스피200 종목·주가·샤프지수 비교</title><style>
+<!DOCTYPE html><html lang='ko'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>코스피200 종목·주가·샤프 지수 비교</title><style>
 :root{--font-anthropic-sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;
 --font-anthropic-serif:Georgia,"Nanum Myeongjo","Batang",serif;
 --color-fg:#191919;--color-fg-muted:#666;--color-bg:#fff;--color-panel:#fafafa;--color-border-line:#e5e5e5;
@@ -320,7 +320,7 @@ window.dash = {
 
 <div class="nq">
   <header id="top">
-    <h1>코스피200 종목·주가·샤프지수 비교</h1>
+    <h1>코스피200 종목·주가·샤프 지수 비교</h1>
     <p class="nq-sub"><span data-draw="periodText">—</span> 일별 수정주가 (네이버 금융) · 무위험수익률 한국 3개월 금리(선택 기간 평균 <span data-draw="rfAvg">—</span>%) · 252거래일 연환산</p>
     <p class="nq-take">샤프 지수 1위는 <b data-draw="topName" data-source="stats" data-field="Company" data-row="0">—</b>(<b data-draw="topSharpe" data-source="stats" data-field="Sharpe" data-row="0">—</b>)이고, 코스피200 지수 자체는 <b data-draw="ndxSharpe" data-source="stats" data-field="Sharpe" data-where="Ticker=KPI200">—</b>입니다. <span data-draw="nCount">—</span>개 종목 중 <b data-draw="posCount" data-source="summary" data-field="positive" data-row="0">—</b>개가 0 이상, <b data-draw="negCount" data-source="summary" data-field="negative" data-row="0">—</b>개가 0 미만이며, 지수보다 샤프 지수가 높은 종목은 <b data-draw="beatCount" data-source="summary" data-field="beat" data-row="0">—</b>개입니다.</p>
   </header>
@@ -648,12 +648,12 @@ window.dash = {
     <ul>
       <li>샤프 지수 = 평균(일별 수익률 − 일별 무위험수익률) ÷ 표준편차(초과수익률) × √252. 무위험수익률은 한국 3개월 은행간 금리(OECD 월별, FRED IR3TIB01KRM156N)를 거래일마다 적용했고, 선택 기간 평균은 <span data-draw="rfAvg">—</span>%입니다. 최신 공표월(2026년 10월) 이후는 마지막 값을 그대로 썼습니다.</li>
       <li>기간 수익률은 첫 거래일 대비 마지막 거래일 수정주가 변화, 연 변동성은 일별 수익률 표준편차 × √252, 최대낙폭은 기간 중 고점 대비 가장 큰 하락률입니다.</li>
-      <li>가격은 네이버 금융 일봉 수정주가(분할·병합 반영)입니다. 배당은 빠져 있어 고배당주의 수익률과 샤프 지수가 다소 낮게 나옵니다. 야후 파이낸스의 한국 종목 종가가 거래소 종가와 어긋나는 경우가 있어 네이버 자료를 썼습니다.</li>
+      <li>가격은 네이버 금융 일봉 수정주가(분할·병합 반영)입니다. 배당은 빠져 있어 고배당주의 수익률과 샤프 지수가 다소 낮게 나옵니다. Yahoo Finance의 한국 종목 종가가 거래소 종가와 어긋나는 경우가 있어 네이버 자료를 썼습니다.</li>
       <li>분석 기간은 위의 ‘분석 기간’에서 1개월~3년 또는 원하는 날짜로 고를 수 있고, 최근 3년 자료 안에서 계산합니다. 구성종목은 현재 목록 기준이라 과거 기간에는 당시 지수에 없던 종목도 포함됩니다.</li>
       <li>코스피200 지수는 최근 3년 중 최저 305(2025-04-09), 최고 1,477(2026-06-22)였고, 하루 최대 변동은 +20.0%(2026-07-31)입니다.</li>
-      <li>최근 3년 중 하루 +30% 상한가 근처로 움직인 날 65건은 가격제한폭 안의 정상 거래입니다.</li>
+      <li>최근 3년 중 하루 ±30% 가격제한폭 근처(상한가·하한가)로 움직인 경우 65건은 제한폭 안의 정상 거래입니다.</li>
       <li>구성종목은 2026-12-11 기준 네이버 금융 코스피200 편입 목록(200개)입니다. 기간 중 편입·편출된 종목은 반영하지 않았습니다.</li>
-      <li>과거 1년 성과 지표이며 향후 수익이나 투자 판단을 뜻하지 않습니다.</li>
+      <li>모든 수치는 과거 자료로 계산한 지표이며, 향후 수익을 보장하거나 투자를 권유하지 않습니다.</li>
     </ul>
   </details>
 </div>
@@ -725,9 +725,9 @@ window.nq = window.nq || { sel: [], slots: {}, mode: 'ret', sort: { key: 'Sharpe
   const add = () => {
     if (!input) return;
     const raw = (input.value || '').trim();
-    if (!raw) return;
+    if (!raw) { S.msg = '종목명이나 6자리 코드를 입력하세요.'; dash.draw('addMsg'); return; }
     const m = S.byTicker();
-    const up = raw.toUpperCase();
+    const up = /^\d{1,6}$/.test(raw) ? raw.padStart(6, '0') : raw.toUpperCase();
     const rows = [...m.values()];
     const norm = (s) => String(s).toUpperCase().replace(/\s/g, '');
     let t = m.has(up) ? up : null;
@@ -736,10 +736,10 @@ window.nq = window.nq || { sel: [], slots: {}, mode: 'ret', sort: { key: 'Sharpe
     if (!t) {
       const part = rows.filter((r) => norm(r.Company).includes(norm(raw)));
       if (part.length === 1) t = part[0].Ticker;
-      else if (part.length > 1) { S.msg = `'${raw}'에 맞는 종목이 ${part.length}개입니다: ${part.slice(0, 5).map((r) => r.Company).join(', ')}${part.length > 5 ? ' …' : ''}`; dash.draw('addMsg'); return; }
+      else if (part.length > 1) { S.msg = `'${raw}'에 맞는 종목이 ${part.length}개입니다: ${part.slice(0, 5).map((r) => r.Company).join(', ')}${part.length > 5 ? ' …' : ''}. 더 정확히 입력하세요.`; dash.draw('addMsg'); return; }
     }
-    if (!t) { S.msg = `'${raw}'는 코스피200 목록에 없습니다.`; dash.draw('addMsg'); return; }
-    if (S.sel.includes(t)) { S.msg = `${S.label(t)}는 이미 비교 중입니다.`; dash.draw('addMsg'); input.value = ''; return; }
+    if (!t) { S.msg = `코스피200 목록에서 찾을 수 없습니다: '${raw}'`; dash.draw('addMsg'); return; }
+    if (S.sel.includes(t)) { S.msg = `이미 비교 중인 종목입니다: ${S.label(t)}`; dash.draw('addMsg'); input.value = ''; return; }
     S.toggle(t);
     input.value = '';
   };
@@ -1177,7 +1177,7 @@ window.nq = window.nq || { sel: [], slots: {}, mode: 'ret', sort: { key: 'Sharpe
     else if (g != null) o.GImp = g;
     else if (roe == null || roe <= 0) o.GImpNote = 'ROE 자료가 없거나 음수: 성장이 가치를 바꾸지 않는 가정이라 역산 불가';
     else if (roe < K) o.GImpNote = 'ROE < k: 성장할수록 가치가 줄어 이 주가를 성장으로 설명할 수 없음';
-    else o.GImpNote = `-50% ~ 300% 범위 밖`;
+    else o.GImpNote = `−50% ~ 300% 범위 밖`;
     return o;
   });
 
@@ -1443,4 +1443,4 @@ nqPeriodInit();
 drawAll();
 let rt; let lastW = window.innerWidth;
 window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (window.innerWidth !== lastW) { lastW = window.innerWidth; drawAll(); } }, 150); });
-</script><p class="site-foot">과거 성과 지표이며 투자 권유가 아닙니다. 가격 자료 출처: 네이버 금융. 데이터 기준일 2026-12-11 · 마지막 업데이트 2026-12-12 10:53 (한국 시간, 평일 매일 자동 갱신)</p></body></html>
+</script><p class="site-foot">과거 성과 지표이며 투자 권유가 아닙니다. 가격 자료 출처: 네이버 금융. 데이터 기준일 2026-12-11 · 마지막 업데이트 2026-12-12 11:03 (한국 시간, 평일 매일 자동 갱신)</p></body></html>

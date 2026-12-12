@@ -123,7 +123,7 @@ d_big = ir.abs().idxmax()
 notes.append(f"코스피200 지수는 최근 3년 중 최저 {idx.min():,.0f}({idx.idxmin():%Y-%m-%d}), 최고 {idx.max():,.0f}"
              f"({idx.idxmax():%Y-%m-%d})였고, 하루 최대 변동은 {ir[d_big]:+.1%}({d_big:%Y-%m-%d})입니다.")
 if limit_up:
-    notes.append(f"최근 3년 중 하루 +30% 상한가 근처로 움직인 날 {limit_up}건은 가격제한폭 안의 정상 거래입니다.")
+    notes.append(f"최근 3년 중 하루 ±30% 가격제한폭 근처(상한가·하한가)로 움직인 경우 {limit_up}건은 제한폭 안의 정상 거래입니다.")
 if len(odd):
     items = ", ".join(f"{names.get(t, t)}({t}) {d:%Y-%m-%d} {ret.loc[d, t]:+.0%}" for (d, t) in odd.index[:8])
     notes.append(f"가격제한폭(±30%)을 넘는 하루 변동: {items}. 분할·병합·거래정지 등으로 생긴 것일 수 있어 확인을 권합니다.")
@@ -136,7 +136,7 @@ meta = {
     "start": f"{start:%Y-%m-%d}", "end": f"{end:%Y-%m-%d}", "n": len(stocks),
     "rf": round(float(rf_ann.reindex(px.index).mean()), 2), "rf_last": f"{rf_m.index[-1].year}년 {rf_m.index[-1].month}월",
     "extreme": f"{top['Company']} {top['AnnReturn']:+.0%}",
-    "notes": notes,
+    "notes": [re.sub(r"(?<![\d\w])-(?=\d)", "−", n) for n in notes],  # 음수 부호를 − 로
 }
 
 # 6) 쓰기

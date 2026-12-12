@@ -134,18 +134,18 @@ def build(folder, out_name, title, src, market_name, erp, g_t, prem):
     return meta
 
 
-mn = build("nasdaq", "nasdaq100.html", "나스닥100 종목·주가·샤프지수 비교", "Yahoo Finance",
+mn = build("nasdaq", "nasdaq100.html", "나스닥100 종목·주가·샤프 지수 비교", "Yahoo Finance",
            "S&P 500, SPY 배당 반영", 5.0, 0.03, {"smb": 2.0, "hml": 3.0})
-mk = build("kospi", "kospi200.html", "코스피200 종목·주가·샤프지수 비교", "네이버 금융",
+mk = build("kospi", "kospi200.html", "코스피200 종목·주가·샤프 지수 비교", "네이버 금융",
            "코스피200 지수", 6.0, 0.02, {"smb": 2.0, "hml": 3.0})
 
 index = f"""<!DOCTYPE html><html lang='ko'><head><meta charset='utf-8'>
-<meta name='viewport' content='width=device-width, initial-scale=1'><title>샤프지수 대시보드</title>{STYLE}
+<meta name='viewport' content='width=device-width, initial-scale=1'><title>샤프 지수 대시보드</title>{STYLE}
 <style>.cards{{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:24px}}
 .cards a{{display:block;padding:20px;border:1px solid var(--color-border-line);border-radius:8px;background:var(--color-panel);color:var(--color-fg);text-decoration:none}}
 .cards a:hover{{border-color:#257de0}} .cards b{{font-size:18px}} .cards span{{display:block;color:#666;font-size:13px;margin-top:6px}}
 h1{{font-family:var(--font-anthropic-serif);font-weight:400}}</style></head><body><div id='dash-root'>
-<h1>종목·주가·샤프지수 대시보드</h1><p style='color:#666;font-size:14px'>종목별 샤프 지수, CAPM·3요인 베타와 요구수익률, 가치 평가(역산 성장률·PVGO), Treynor-Black 참고 비중을 원하는 기간으로 비교합니다.</p>
+<h1>종목·주가·샤프 지수 대시보드</h1><p style='color:#666;font-size:14px'>종목별 샤프 지수, CAPM·3요인 베타와 요구수익률, 가치 평가(역산 성장률·PVGO), Treynor-Black 참고 비중을 원하는 기간으로 비교합니다.</p>
 <div class='cards'><a href='nasdaq100.html'><b>나스닥100</b><span>{mn['n']}개 종목 · 무위험수익률 미국 13주 국채 · {mn['end']} 기준</span></a>
 <a href='kospi200.html'><b>코스피200</b><span>{mk['n']}개 종목 · 무위험수익률 한국 3개월 금리 · {mk['end']} 기준</span></a></div>
 </div>{foot('Yahoo Finance(나스닥100), 네이버 금융(코스피200)', max(mn['end'], mk['end']))}</body></html>"""
