@@ -84,8 +84,18 @@
     return { FFb: b[1], FFs: b[2], FFh: b[3], FFR2: sst > 0 ? 1 - sse / sst : null, FFn: n };
   }
 
+  // 12-1 모멘텀 구간: 기간 말 기준 달력상 12개월 전 → 1개월 전 (각각 그날 또는 그 직전 거래일)
+  const momIdx = (to) => {
+    const end = D.dates[to], s = shift(end, 1, 0), e = shift(end, 0, 1);
+    if (s < D.dates[0]) return null; // 12개월 전 자료가 없음
+    return [atOrBefore(s), atOrBefore(e)];
+  };
+  // i 또는 그 직전 5거래일 안의 마지막 가격 (그날 거래가 없던 종목 대비)
+  const priceAt = (a, i) => { for (let j = i; j >= 0 && j >= i - 5; j--) if (a[j] != null) return a[j]; return null; };
+
   function compute(from, to) {
     const rows = [];
+    const mi = momIdx(to);
     for (const t of Object.keys(D.px)) {
       const a = D.px[t];
       let first = -1, last = -1;
@@ -114,9 +124,9 @@
       const exSd = sd(ex);
       if (!(exSd > 0)) continue;
       const capm = regress(ys, xs), ff3 = regress3(fy, fx);
-      // 12-1 모멘텀: 기간 말 기준 252거래일 전 → 21거래일 전 수익률
-      const s1 = to - 252, e1 = to - 21;
-      const mom = s1 >= 0 && a[s1] != null && a[e1] != null ? a[e1] / a[s1] - 1 : null;
+      // 12-1 모멘텀: 기간 말 기준 12개월 전 → 1개월 전 수익률
+      const p0 = mi && priceAt(a, mi[0]), p1 = mi && priceAt(a, mi[1]);
+      const mom = p0 != null && p1 != null ? p1 / p0 - 1 : null;
       rows.push({
         ...capm, ...ff3, Mom: mom,
         Ticker: t, Company: D.names[t] || t, Type: t === D.bench ? '지수' : '종목',

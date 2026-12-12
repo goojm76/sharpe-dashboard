@@ -57,7 +57,7 @@
       td(fmt(r.IdioVol, pct0));
       td(fmt(r.IR, f2), r.IR == null ? '' : weak ? 'nq-weak' : r.IR >= 0 ? 'nq-pos' : 'nq-neg');
       td(fmt(r.Sharpe, f2), r.Sharpe >= 0 ? 'nq-pos' : 'nq-neg');
-      td(fmt(r.Mom, pct), r.Mom == null ? '' : r.Mom >= 0 ? 'nq-pos' : 'nq-neg', r.Mom == null ? '기간 끝 이전 1년 자료가 없음' : '');
+      td(fmt(r.Mom, pct), r.Mom == null ? '' : r.Mom >= 0 ? 'nq-pos' : 'nq-neg', r.Mom == null ? '기간 마지막 날 기준 12개월 전 가격이 없음' : '');
       return tr;
     }));
   });

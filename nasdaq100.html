@@ -119,8 +119,18 @@ window.dash = {
     return { FFb: b[1], FFs: b[2], FFh: b[3], FFR2: sst > 0 ? 1 - sse / sst : null, FFn: n };
   }
 
+  // 12-1 모멘텀 구간: 기간 말 기준 달력상 12개월 전 → 1개월 전 (각각 그날 또는 그 직전 거래일)
+  const momIdx = (to) => {
+    const end = D.dates[to], s = shift(end, 1, 0), e = shift(end, 0, 1);
+    if (s < D.dates[0]) return null; // 12개월 전 자료가 없음
+    return [atOrBefore(s), atOrBefore(e)];
+  };
+  // i 또는 그 직전 5거래일 안의 마지막 가격 (그날 거래가 없던 종목 대비)
+  const priceAt = (a, i) => { for (let j = i; j >= 0 && j >= i - 5; j--) if (a[j] != null) return a[j]; return null; };
+
   function compute(from, to) {
     const rows = [];
+    const mi = momIdx(to);
     for (const t of Object.keys(D.px)) {
       const a = D.px[t];
       let first = -1, last = -1;
@@ -149,9 +159,9 @@ window.dash = {
       const exSd = sd(ex);
       if (!(exSd > 0)) continue;
       const capm = regress(ys, xs), ff3 = regress3(fy, fx);
-      // 12-1 모멘텀: 기간 말 기준 252거래일 전 → 21거래일 전 수익률
-      const s1 = to - 252, e1 = to - 21;
-      const mom = s1 >= 0 && a[s1] != null && a[e1] != null ? a[e1] / a[s1] - 1 : null;
+      // 12-1 모멘텀: 기간 말 기준 12개월 전 → 1개월 전 수익률
+      const p0 = mi && priceAt(a, mi[0]), p1 = mi && priceAt(a, mi[1]);
+      const mom = p0 != null && p1 != null ? p1 / p0 - 1 : null;
       rows.push({
         ...capm, ...ff3, Mom: mom,
         Ticker: t, Company: D.names[t] || t, Type: t === D.bench ? '지수' : '종목',
@@ -478,7 +488,7 @@ window.dash = {
         <li><b>알파(연)</b>: 시장 위험으로 설명되지 않는 연환산 초과수익(젠센 알파)입니다. |t| &lt; 2이면 흐리게 표시합니다. 통계적으로 0과 구분되지 않아 운일 수 있다는 뜻입니다.</li>
         <li><b>R²</b>: 수익률 변동 중 시장으로 설명되는 비율입니다. <b>고유변동성</b>은 시장으로 설명되지 않는 나머지 변동(연환산)입니다.</li>
         <li><b>정보비율</b> = 알파 ÷ 고유변동성. 샤프 지수가 시장을 탄 수익까지 포함한다면, 정보비율은 종목 고유 성과만 봅니다.</li>
-        <li><b>12-1 모멘텀</b>: 기간 끝 기준 12개월 전부터 1개월 전까지의 수익률입니다. 가치 지표가 아니라 모멘텀 요인 노출이며, 급락 위험에 대한 보상일 수 있습니다.</li>
+        <li><b>12-1 모멘텀</b>: 분석 기간 마지막 날 기준으로 달력상 12개월 전부터 1개월 전까지의 수익률입니다(그날 거래가 없으면 직전 거래일 종가). 최근 1개월은 단기 반전 효과가 있어 뺍니다. 기간 길이와는 상관없이 마지막 날짜로만 정해집니다. 가치 지표가 아니라 모멘텀 요인 노출이며, 급락 위험에 대한 보상일 수 있습니다.</li>
         <li>모두 과거 수익률로 추정한 값입니다. 과거 알파가 미래에도 이어진다는 뜻이 아니며, 짧은 기간일수록 오차가 큽니다.</li>
       </ul>
     </details>
@@ -1068,7 +1078,7 @@ window.nq = window.nq || { sel: [], slots: {}, mode: 'ret', sort: { key: 'Sharpe
       td(fmt(r.IdioVol, pct0));
       td(fmt(r.IR, f2), r.IR == null ? '' : weak ? 'nq-weak' : r.IR >= 0 ? 'nq-pos' : 'nq-neg');
       td(fmt(r.Sharpe, f2), r.Sharpe >= 0 ? 'nq-pos' : 'nq-neg');
-      td(fmt(r.Mom, pct), r.Mom == null ? '' : r.Mom >= 0 ? 'nq-pos' : 'nq-neg', r.Mom == null ? '기간 끝 이전 1년 자료가 없음' : '');
+      td(fmt(r.Mom, pct), r.Mom == null ? '' : r.Mom >= 0 ? 'nq-pos' : 'nq-neg', r.Mom == null ? '기간 마지막 날 기준 12개월 전 가격이 없음' : '');
       return tr;
     }));
   });
@@ -1435,4 +1445,4 @@ nqPeriodInit();
 drawAll();
 let rt; let lastW = window.innerWidth;
 window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (window.innerWidth !== lastW) { lastW = window.innerWidth; drawAll(); } }, 150); });
-</script><p class="site-foot">과거 성과 지표이며 투자 권유가 아닙니다. 가격 자료 출처: Yahoo Finance. 데이터 기준일 2026-12-11 · 마지막 업데이트 2026-12-12 11:25 (한국 시간, 평일 매일 자동 갱신)</p></body></html>
+</script><p class="site-foot">과거 성과 지표이며 투자 권유가 아닙니다. 가격 자료 출처: Yahoo Finance. 데이터 기준일 2026-12-11 · 마지막 업데이트 2026-12-12 11:52 (한국 시간, 평일 매일 자동 갱신)</p></body></html>
