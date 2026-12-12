@@ -1,6 +1,6 @@
 """코스피200: 구성종목·최근 3년 수정주가(네이버 금융)·한국 3개월 금리(FRED)를 받아 종목별 지표를 계산한다.
 
-출력(이 폴더): web_stats.json(최근 1년 지표), web_prices.csv(3년 가격), web_rf.csv(일별 무위험수익률), site_meta.json
+출력(이 폴더): web_stats.json(최근 1년 지표), web_prices.csv(3년 가격), web_rf.csv(일별 무위험수익률), web_market.csv(시장 코스피200·10년 국채금리), site_meta.json
 웹페이지는 3년 가격으로 사용자가 고른 기간의 지표를 브라우저에서 다시 계산한다.
 자료가 부족하면 아무것도 쓰지 않고 실패(exit 1)해서 사이트에는 이전 데이터가 남는다.
 """
@@ -78,6 +78,15 @@ rf_ann = rf_ann.bfill()
 rf_full = (1 + rf_ann / 100) ** (1 / TD) - 1
 rf_daily = rf_full.reindex(px.index)
 
+# 3-1) CAPM용: 시장 포트폴리오 대용 코스피200 지수와 한국 10년 국채금리(OECD 월별, 연 %)
+rf10_m = pd.read_csv(StringIO(requests.get(
+    "https://fred.stlouisfed.org/graph/fredgraph.csv?id=IRLTLT01KRM156N", timeout=60).text),
+    index_col=0, parse_dates=True).iloc[:, 0].dropna()
+rf10 = rf10_m.reindex(rf10_m.index.union(px_full.index)).ffill().reindex(px_full.index).bfill()
+if rf10.isna().all():
+    sys.exit("10-year yield missing")
+market = pd.DataFrame({"market": px_full[BENCH], "rf10": rf10.round(3)})
+
 # 4) 지표
 names = dict(zip(cons["Ticker"], cons["Company"]))
 names[BENCH] = "코스피200 지수 (벤치마크)"
@@ -139,5 +148,7 @@ w.to_csv(HERE / "web_prices.csv")
 rf_out = rf_full.round(8).to_frame("rf")
 rf_out.index = w.index
 rf_out.to_csv(HERE / "web_rf.csv")
+market.index = w.index
+market.to_csv(HERE / "web_market.csv")
 (HERE / "site_meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
 print(json.dumps(meta, ensure_ascii=False, indent=1))

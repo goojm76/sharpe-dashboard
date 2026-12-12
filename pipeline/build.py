@@ -12,6 +12,8 @@ HERE = Path(__file__).parent
 SITE = HERE.parent
 D3 = (HERE / "vendor" / "d3.min.js").read_text(encoding="utf-8")
 PERIOD_JS = (HERE / "period.js").read_text(encoding="utf-8")
+CAPM_JS = (HERE / "capm.js").read_text(encoding="utf-8")
+CAPM_UI = (HERE / "capm_ui.html").read_text(encoding="utf-8")
 NOW = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M")
 
 STYLE = """<style>
@@ -30,6 +32,7 @@ body{margin:0;background:var(--color-bg);font-family:var(--font-anthropic-sans)}
 .site-foot{max-width:1200px;margin:0 auto;padding:0 16px 32px;color:#666;font-size:12px}
 .nq-pseg{flex-wrap:wrap}.nq-seg .nq-btn+.nq-btn{margin-left:-1px}.nq-btn:disabled{opacity:.4;cursor:default}
 .nq-date{width:150px}.nq-plabel{font-size:14px;margin-right:4px}
+.nq-num{width:80px}.nq-weak{color:var(--color-fg-muted)}.nq-help{font-size:12px;color:var(--color-fg-muted)}.nq-help summary{cursor:pointer;color:var(--color-fg)}.nq-help li{margin:4px 0}
 </style>"""
 
 DASH = """<script>
@@ -68,7 +71,7 @@ def foot(src, end):
             f'데이터 기준일 {end} · 마지막 업데이트 {NOW} (한국 시간, 평일 매일 자동 갱신)</p>')
 
 
-def build(folder, out_name, title, src):
+def build(folder, out_name, title, src, market_name, erp):
     d = HERE / folder
     meta = json.loads((d / "site_meta.json").read_text(encoding="utf-8"))
     page = (d / "template.html").read_text(encoding="utf-8")
@@ -77,6 +80,8 @@ def build(folder, out_name, title, src):
     for k, v in {"END": meta["end"], "N": str(meta["n"]), "RF_LAST": meta.get("rf_last", ""), "NOTES": notes}.items():
         page = page.replace("{{" + k + "}}", v)
     assert "{{" not in page, f"unfilled placeholder in {folder}"
+    assert page.count('<details id="notes">') == 1
+    page = page.replace('<details id="notes">', CAPM_UI + '<details id="notes">')
     stats = json.loads((d / "web_stats.json").read_text(encoding="utf-8"))["rows"]
     names = {r["Ticker"]: r["Company"] for r in stats}
     bench = next(r["Ticker"] for r in stats if r["Type"] == "지수")
@@ -87,6 +92,10 @@ def build(folder, out_name, title, src):
     with open(d / "web_rf.csv", encoding="utf-8") as f:
         rf = {r["Date"]: float(r["rf"]) for r in csv.DictReader(f)}
     dates = [r[0] for r in rows]
+    with open(d / "web_market.csv", encoding="utf-8") as f:
+        mk = {r["Date"]: r for r in csv.DictReader(f)}
+    mkt = [float(mk[x]["market"]) if mk.get(x, {}).get("market") else None for x in dates]
+    rf10 = [float(mk[x]["rf10"]) for x in dates]
 
     def num(v):  # 빈칸은 null, 정수로 떨어지는 값은 정수로 (파일 크기 줄이기)
         if v == "":
@@ -97,20 +106,23 @@ def build(folder, out_name, title, src):
     px = {c: [num(r[i + 1]) for r in rows] for i, c in enumerate(cols)}
     for c in cols:  # 이름이 없는 종목(드묾)은 코드로 표시
         names.setdefault(c, c)
-    data = json.dumps({"dates": dates, "px": px, "rf": [rf[x] for x in dates], "names": names, "bench": bench},
+    data = json.dumps({"dates": dates, "px": px, "rf": [rf[x] for x in dates], "names": names, "bench": bench,
+                       "mkt": mkt, "rf10": rf10, "marketName": market_name, "erp": erp},
                       ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     doc = ("<!DOCTYPE html><html lang='ko'><head><meta charset='utf-8'>"
            "<meta name='viewport' content='width=device-width, initial-scale=1'>"
            f"<title>{title}</title>{STYLE}</head><body>{NAV}"
            f"<script>{D3}</script><script>const DATA = {data};</script>{DASH}<script>{PERIOD_JS}</script>"
-           f"<div id='dash-root'>{page}</div>{RUN}{foot(src, meta['end'])}</body></html>")
+           f"<div id='dash-root'>{page}</div><script>{CAPM_JS}</script>{RUN}{foot(src, meta['end'])}</body></html>")
     (SITE / out_name).write_text(doc, encoding="utf-8")
     print(out_name, f"{len(doc) / 1e6:.2f} MB", meta["end"])
     return meta
 
 
-mn = build("nasdaq", "nasdaq100.html", "나스닥100 종목·주가·샤프지수 비교", "Yahoo Finance")
-mk = build("kospi", "kospi200.html", "코스피200 종목·주가·샤프지수 비교", "네이버 금융")
+mn = build("nasdaq", "nasdaq100.html", "나스닥100 종목·주가·샤프지수 비교", "Yahoo Finance",
+           "S&P 500, SPY 배당 반영", 5.0)
+mk = build("kospi", "kospi200.html", "코스피200 종목·주가·샤프지수 비교", "네이버 금융",
+           "코스피200 지수", 6.0)
 
 index = f"""<!DOCTYPE html><html lang='ko'><head><meta charset='utf-8'>
 <meta name='viewport' content='width=device-width, initial-scale=1'><title>샤프지수 대시보드</title>{STYLE}

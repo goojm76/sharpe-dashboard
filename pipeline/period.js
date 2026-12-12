@@ -34,6 +34,30 @@
     ['3y', '3년', (e) => shift(e, 3, 0)],
   ];
 
+  // 단순회귀 y = α + βx + e (일별 초과수익률). 알파·고유변동성은 ×252, ×√252로 연환산.
+  function regress(ys, xs) {
+    const n = ys.length;
+    const none = { Beta: null, BetaSE: null, Alpha: null, AlphaT: null, R2: null, IdioVol: null, IR: null };
+    if (n < MIN_DAYS) return none;
+    let mx = 0, my = 0;
+    for (let i = 0; i < n; i++) { mx += xs[i]; my += ys[i]; }
+    mx /= n; my /= n;
+    let sxx = 0, sxy = 0, syy = 0;
+    for (let i = 0; i < n; i++) { const dx = xs[i] - mx, dy = ys[i] - my; sxx += dx * dx; sxy += dx * dy; syy += dy * dy; }
+    if (!(sxx > 0)) return none;
+    const beta = sxy / sxx, alpha = my - beta * mx;
+    const sse = Math.max(0, syy - beta * sxy);
+    const s2 = sse / (n - 2);
+    const seA = Math.sqrt(s2 * (1 / n + (mx * mx) / sxx));
+    const idio = Math.sqrt(s2) * Math.sqrt(TD);
+    return {
+      Beta: beta, BetaSE: Math.sqrt(s2 / sxx), Alpha: alpha * TD,
+      AlphaT: seA > 1e-12 ? alpha / seA : null,
+      R2: syy > 0 ? 1 - sse / syy : null, IdioVol: idio,
+      IR: idio > 1e-9 ? (alpha * TD) / idio : null,
+    };
+  }
+
   function compute(from, to) {
     const rows = [];
     for (const t of Object.keys(D.px)) {
@@ -41,14 +65,17 @@
       let first = -1, last = -1;
       for (let i = from; i <= to; i++) if (a[i] != null) { if (first < 0) first = i; last = i; }
       if (first < 0) continue;
-      const r = [], ex = [];
-      let prev = a[first], peak = a[first], mdd = 0;
+      const r = [], ex = [], ys = [], xs = [];
+      let prev = a[first], prevI = first, peak = a[first], mdd = 0;
       for (let i = first + 1; i <= last; i++) {
         const v = a[i];
         if (v == null) continue;
         const ri = v / prev - 1;
         r.push(ri); ex.push(ri - D.rf[i]);
-        prev = v;
+        // CAPM 회귀용: 같은 구간의 시장 초과수익률 (시장 자료가 있는 날만)
+        const m0 = D.mkt[prevI], m1 = D.mkt[i];
+        if (m0 != null && m1 != null) { ys.push(ri - D.rf[i]); xs.push(m1 / m0 - 1 - D.rf[i]); }
+        prev = v; prevI = i;
         if (v > peak) peak = v;
         mdd = Math.min(mdd, v / peak - 1);
       }
@@ -58,7 +85,12 @@
       const sd = (x) => { const m = mean(x); return Math.sqrt(x.reduce((s, v) => s + (v - m) ** 2, 0) / (x.length - 1)); };
       const exSd = sd(ex);
       if (!(exSd > 0)) continue;
+      const capm = regress(ys, xs);
+      // 12-1 모멘텀: 기간 말 기준 252거래일 전 → 21거래일 전 수익률
+      const s1 = to - 252, e1 = to - 21;
+      const mom = s1 >= 0 && a[s1] != null && a[e1] != null ? a[e1] / a[s1] - 1 : null;
       rows.push({
+        ...capm, Mom: mom,
         Ticker: t, Company: D.names[t] || t, Type: t === D.bench ? '지수' : '종목',
         Sharpe: (mean(ex) / exSd) * Math.sqrt(TD),
         AnnReturn: Math.pow(a[last] / a[first], TD / n) - 1,
