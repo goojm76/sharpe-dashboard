@@ -11,6 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 SITE = HERE.parent
 D3 = (HERE / "vendor" / "d3.min.js").read_text(encoding="utf-8")
+PERIOD_JS = (HERE / "period.js").read_text(encoding="utf-8")
 NOW = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M")
 
 STYLE = """<style>
@@ -27,6 +28,8 @@ body{margin:0;background:var(--color-bg);font-family:var(--font-anthropic-sans)}
 .site-nav{max-width:1200px;margin:0 auto;padding:12px 16px 0;font-size:13px}
 .site-nav a{color:#1757ac;margin-right:16px;text-decoration:none}
 .site-foot{max-width:1200px;margin:0 auto;padding:0 16px 32px;color:#666;font-size:12px}
+.nq-pseg{flex-wrap:wrap}.nq-seg .nq-btn+.nq-btn{margin-left:-1px}.nq-btn:disabled{opacity:.4;cursor:default}
+.nq-date{width:150px}.nq-plabel{font-size:14px;margin-right:4px}
 </style>"""
 
 DASH = """<script>
@@ -49,6 +52,8 @@ window.dash = {
 
 RUN = """<script>
 const drawAll = () => Object.keys(draws).forEach(n => dash.draw(n));
+window.nqRedraw = drawAll;
+nqPeriodInit();
 drawAll();
 let rt; let lastW = window.innerWidth;
 window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (window.innerWidth !== lastW) { lastW = window.innerWidth; drawAll(); } }, 150); });
@@ -59,7 +64,7 @@ NAV = ('<nav class="site-nav"><a href="index.html">목록</a><a href="nasdaq100.
 
 
 def foot(src, end):
-    return (f'<p class="site-foot">과거 1년 성과 지표이며 투자 권유가 아닙니다. 가격 자료 출처: {src}. '
+    return (f'<p class="site-foot">과거 성과 지표이며 투자 권유가 아닙니다. 가격 자료 출처: {src}. '
             f'데이터 기준일 {end} · 마지막 업데이트 {NOW} (한국 시간, 평일 매일 자동 갱신)</p>')
 
 
@@ -68,18 +73,36 @@ def build(folder, out_name, title, src):
     meta = json.loads((d / "site_meta.json").read_text(encoding="utf-8"))
     page = (d / "template.html").read_text(encoding="utf-8")
     notes = "\n      ".join(f"<li>{html.escape(n)}</li>" for n in meta["notes"])
-    for k, v in {"START": meta["start"], "END": meta["end"], "N": str(meta["n"]), "RF": f"{meta['rf']:.2f}",
-                 "RF_LAST": meta.get("rf_last", ""), "EXTREME": html.escape(meta["extreme"]), "NOTES": notes}.items():
+    # 기간에 따라 바뀌는 숫자는 period.js가 그린다. 여기서는 기간과 무관한 값만 채운다.
+    for k, v in {"END": meta["end"], "N": str(meta["n"]), "RF_LAST": meta.get("rf_last", ""), "NOTES": notes}.items():
         page = page.replace("{{" + k + "}}", v)
     assert "{{" not in page, f"unfilled placeholder in {folder}"
     stats = json.loads((d / "web_stats.json").read_text(encoding="utf-8"))["rows"]
+    names = {r["Ticker"]: r["Company"] for r in stats}
+    bench = next(r["Ticker"] for r in stats if r["Type"] == "지수")
     with open(d / "web_prices.csv", encoding="utf-8") as f:
-        prices = list(csv.DictReader(f))
-    data = json.dumps({"stats": stats, "prices": prices}, ensure_ascii=False).replace("</", "<\\/")
+        rd = csv.reader(f)
+        cols = next(rd)[1:]
+        rows = list(rd)
+    with open(d / "web_rf.csv", encoding="utf-8") as f:
+        rf = {r["Date"]: float(r["rf"]) for r in csv.DictReader(f)}
+    dates = [r[0] for r in rows]
+
+    def num(v):  # 빈칸은 null, 정수로 떨어지는 값은 정수로 (파일 크기 줄이기)
+        if v == "":
+            return None
+        x = float(v)
+        return int(x) if x.is_integer() else x
+
+    px = {c: [num(r[i + 1]) for r in rows] for i, c in enumerate(cols)}
+    for c in cols:  # 이름이 없는 종목(드묾)은 코드로 표시
+        names.setdefault(c, c)
+    data = json.dumps({"dates": dates, "px": px, "rf": [rf[x] for x in dates], "names": names, "bench": bench},
+                      ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     doc = ("<!DOCTYPE html><html lang='ko'><head><meta charset='utf-8'>"
            "<meta name='viewport' content='width=device-width, initial-scale=1'>"
            f"<title>{title}</title>{STYLE}</head><body>{NAV}"
-           f"<script>{D3}</script><script>const DATA = {data};</script>{DASH}"
+           f"<script>{D3}</script><script>const DATA = {data};</script>{DASH}<script>{PERIOD_JS}</script>"
            f"<div id='dash-root'>{page}</div>{RUN}{foot(src, meta['end'])}</body></html>")
     (SITE / out_name).write_text(doc, encoding="utf-8")
     print(out_name, f"{len(doc) / 1e6:.2f} MB", meta["end"])

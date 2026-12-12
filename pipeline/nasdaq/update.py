@@ -1,6 +1,7 @@
-"""나스닥100: 구성종목·최근 1년 수정종가·^IRX를 받아 종목별 지표를 계산한다.
+"""나스닥100: 구성종목·최근 3년 수정종가·^IRX를 받아 종목별 지표를 계산한다.
 
-출력(이 폴더): web_stats.json, web_prices.csv, site_meta.json
+출력(이 폴더): web_stats.json(최근 1년 지표), web_prices.csv(3년 가격), web_rf.csv(일별 무위험수익률), site_meta.json
+웹페이지는 3년 가격으로 사용자가 고른 기간의 지표를 브라우저에서 다시 계산한다.
 자료가 부족하면 아무것도 쓰지 않고 실패(exit 1)해서 사이트에는 이전 데이터가 남는다.
 """
 import json
@@ -16,6 +17,7 @@ import yfinance as yf
 HERE = Path(__file__).parent
 TD = 252
 BENCH = "^NDX"
+START = (pd.Timestamp.today() - pd.DateOffset(years=3, days=10)).strftime("%Y-%m-%d")
 
 # 1) 구성종목 (실패하면 저장된 목록 사용)
 try:
@@ -39,11 +41,11 @@ except Exception as e:  # noqa: BLE001
 # 2) 가격
 tickers = cons["Ticker"].tolist()
 want = tickers + [BENCH]
-px = yf.download(want, period="1y", interval="1d", auto_adjust=True, progress=False, threads=True)["Close"]
+px = yf.download(want, start=START, interval="1d", auto_adjust=True, progress=False, threads=True)["Close"]
 for t in [t for t in want if t not in px.columns or px[t].dropna().empty]:
     time.sleep(2)
     try:
-        s = yf.download(t, period="1y", interval="1d", auto_adjust=True, progress=False)["Close"][t]
+        s = yf.download(t, start=START, interval="1d", auto_adjust=True, progress=False)["Close"][t]
         px[t] = s.reindex(px.index)
         print("retried", t, "ok" if not s.dropna().empty else "empty")
     except Exception as e:  # noqa: BLE001
@@ -53,13 +55,16 @@ missing = [t for t in want if t not in px.columns or px[t].dropna().empty]
 print("prices:", px.shape, px.index.min().date(), "->", px.index.max().date(), "missing:", missing)
 if BENCH in missing or len(missing) > 3:
     sys.exit("too many missing tickers; keeping previous data")
-px = px[[t for t in want if t not in missing]]
+px_full = px[[t for t in want if t not in missing]]
+px_full = px_full[px_full.index >= px_full.index.max() - pd.DateOffset(years=3)]
+px = px_full[px_full.index >= px_full.index.max() - pd.DateOffset(years=1)]  # 기본(1년) 지표용
 
 # 3) 무위험수익률 ^IRX (연 %)
-irx = yf.download("^IRX", period="1y", interval="1d", progress=False)["Close"]["^IRX"]
+irx = yf.download("^IRX", start=START, interval="1d", progress=False)["Close"]["^IRX"]
 if irx.dropna().empty:
     sys.exit("^IRX download failed")
-rf_daily = ((1 + irx / 100) ** (1 / TD) - 1).reindex(px.index).ffill().bfill()
+rf_full = ((1 + irx / 100) ** (1 / TD) - 1).reindex(px_full.index).ffill().bfill()
+rf_daily = rf_full.reindex(px.index)
 
 # 4) 지표
 names = dict(zip(cons["Ticker"], cons["Company"]))
@@ -86,13 +91,13 @@ stocks = [r for r in out if r["Ticker"] != BENCH]
 
 # 5) 페이지 문구용 정보 (자동 점검 결과)
 start, end = px.index[0], px.index[-1]
-ret = px.pct_change(fill_method=None)
+ret = px_full.pct_change(fill_method=None)
 jumps = ret.abs().stack()
 jumps = jumps[jumps > 0.4].sort_values(ascending=False)
 notes = []
 if len(jumps):
     items = ", ".join(f"{t} {d:%Y-%m-%d} {ret.loc[d, t]:+.0%}" for (d, t) in jumps.index[:8])
-    notes.append(f"하루 ±40% 이상 움직인 날: {items}. 실제 사건인지 자료 오류(분할 반영 등)인지 다른 자료원과 대조를 권합니다.")
+    notes.append(f"최근 3년 중 하루 ±40% 이상 움직인 날: {items}. 실제 사건인지 자료 오류(분할 반영 등)인지 다른 자료원과 대조를 권합니다.")
 short = [r for r in stocks if r["Days"] < 200]
 if short:
     notes.append("거래일이 200일 미만인 종목: " + ", ".join(f"{r['Ticker']}({r['Days']}일)" for r in short)
@@ -100,15 +105,18 @@ if short:
 top = max(stocks, key=lambda r: r["AnnReturn"])
 meta = {
     "start": f"{start:%Y-%m-%d}", "end": f"{end:%Y-%m-%d}", "n": len(stocks),
-    "rf": round(float(irx.mean()), 2), "extreme": f"{top['Ticker']} {top['AnnReturn']:+.0%}",
+    "rf": round(float(irx.reindex(px.index).mean()), 2), "extreme": f"{top['Ticker']} {top['AnnReturn']:+.0%}",
     "notes": notes,
 }
 
 # 6) 쓰기
 (HERE / "web_stats.json").write_text(json.dumps({"rows": out}, ensure_ascii=False), encoding="utf-8")
-w = px.round(2)
+w = px_full.round(2)
 w.index = w.index.strftime("%Y-%m-%d")
 w.index.name = "Date"
 w.to_csv(HERE / "web_prices.csv")
+rf_out = rf_full.round(8).to_frame("rf")
+rf_out.index = w.index
+rf_out.to_csv(HERE / "web_rf.csv")
 (HERE / "site_meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
 print(json.dumps(meta, ensure_ascii=False, indent=1))
