@@ -21,6 +21,7 @@ TB_JS = (HERE / "tb.js").read_text(encoding="utf-8")
 TB_UI = (HERE / "tb_ui.html").read_text(encoding="utf-8")
 ASSUME_UI = (HERE / "assume_ui.html").read_text(encoding="utf-8")
 UX_JS = (HERE / "ux.js").read_text(encoding="utf-8")
+THEME = "<style>" + (HERE / "theme.css").read_text(encoding="utf-8") + "</style>"
 NOW = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M")
 
 STYLE = """<style>
@@ -100,13 +101,18 @@ let rt; let lastW = window.innerWidth;
 window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (window.innerWidth !== lastW) { lastW = window.innerWidth; drawAll(); } }, 150); });
 </script>"""
 
-def topbar(current):
+def gnav(current):
     links = "".join(f'<a href="{h}"{" aria-current=\"page\"" if h == current else ""}>{t}</a>'
                     for h, t in (("index.html", "목록"), ("nasdaq100.html", "나스닥100"), ("kospi200.html", "코스피200")))
+    return f'<nav class="gnav" aria-label="사이트"><div class="gnav-in">{links}</div></nav>'
+
+
+def topbar(current):
     sec = "".join(f'<button type="button" data-go="{i}">{t}</button>' for i, t in (
         ("top", "요약"), ("compare", "종목 비교"), ("risk-return", "산점도"), ("assume", "가정 설정"),
         ("tables", "종목 표"), ("notes", "계산 방법")))
-    return (f'<header class="topbar"><div class="topbar-in"><nav class="grp" aria-label="사이트">{links}</nav>'
+    short = {"nasdaq100.html": "나스닥100", "kospi200.html": "코스피200"}.get(current, "")
+    return (gnav(current) + f'<header class="topbar"><div class="topbar-in"><span class="ttl">{short}</span>'
             f'<nav class="sec" aria-label="이 페이지 바로가기">{sec}</nav>'
             '<span class="per" data-draw="periodText">—</span>'
             '<button class="nq-btn" type="button" id="nq-help-open" title="사용 안내 다시 보기">사용법</button>'
@@ -158,7 +164,9 @@ def build(folder, out_name, title, src, market_name, erp, g_t, prem, placeholder
     page = page.replace(all_sec, "\n")
     page = page.replace('<details id="notes">', ASSUME_UI + tabbar(placeholder) + all_sec + CAPM_UI + VALUE_UI + TB_UI + '<details id="notes">')
     assert page.count("</header>") == 1
-    page = page.replace("</header>", "</header>\n  " + GUIDE, 1)
+    cta = ('<div class="nq-cta"><button type="button" class="nq-pill" data-go="compare">종목 비교하기</button>'
+           '<button type="button" class="nq-pill alt" data-go="tables">전체 종목 표 보기</button></div>')
+    page = page.replace("</header>", cta + "</header>\n  " + GUIDE, 1)
     stats = json.loads((d / "web_stats.json").read_text(encoding="utf-8"))["rows"]
     names = {r["Ticker"]: r["Company"] for r in stats}
     bench = next(r["Ticker"] for r in stats if r["Type"] == "지수")
@@ -201,7 +209,7 @@ def build(folder, out_name, title, src, market_name, erp, g_t, prem, placeholder
            "<meta name='viewport' content='width=device-width, initial-scale=1'>"
            f"<title>{title}</title>{STYLE}</head><body>{topbar(out_name)}"
            f"<script>{D3}</script><script>const DATA = {data};</script>{DASH}<script>{PERIOD_JS}</script>"
-           f"<div id='dash-root'>{page}</div><script>{CAPM_JS}</script><script>{VALUE_JS}</script><script>{TB_JS}</script>{RUN}<script>{UX_JS}</script>{foot(src, meta['end'])}</body></html>")
+           f"<div id='dash-root'>{page}</div>{THEME}<script>{CAPM_JS}</script><script>{VALUE_JS}</script><script>{TB_JS}</script>{RUN}<script>{UX_JS}</script>{foot(src, meta['end'])}</body></html>")
     (SITE / out_name).write_text(doc, encoding="utf-8")
     print(out_name, f"{len(doc) / 1e6:.2f} MB", meta["end"])
     return meta
@@ -213,14 +221,19 @@ mk = build("kospi", "kospi200.html", "코스피200 종목·주가·샤프 지수
            "코스피200 지수", 6.0, 0.02, {"smb": 2.0, "hml": 3.0}, "종목명·코드 검색 (모든 탭)")
 
 index = f"""<!DOCTYPE html><html lang='ko'><head><meta charset='utf-8'>
-<meta name='viewport' content='width=device-width, initial-scale=1'><title>샤프 지수 대시보드</title>{STYLE}
-<style>.cards{{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:24px}}
-.cards a{{display:block;padding:20px;border:1px solid var(--color-border-line);border-radius:8px;background:var(--color-panel);color:var(--color-fg);text-decoration:none}}
-.cards a:hover{{border-color:#257de0}} .cards b{{font-size:18px}} .cards span{{display:block;color:#666;font-size:13px;margin-top:6px}}
-h1{{font-family:var(--font-anthropic-serif);font-weight:400}}</style></head><body><div id='dash-root'>
-<h1>종목·주가·샤프 지수 대시보드</h1><p style='color:#666;font-size:14px'>종목별 샤프 지수, CAPM·3요인 베타와 요구수익률, 가치 평가(역산 성장률·PVGO), Treynor-Black 참고 비중을 원하는 기간으로 비교합니다.</p>
-<div class='cards'><a href='nasdaq100.html'><b>나스닥100</b><span>{mn['n']}개 종목 · 무위험수익률 미국 13주 국채 · {mn['end']} 기준</span></a>
-<a href='kospi200.html'><b>코스피200</b><span>{mk['n']}개 종목 · 무위험수익률 한국 3개월 금리 · {mk['end']} 기준</span></a></div>
+<meta name='viewport' content='width=device-width, initial-scale=1'><title>샤프 지수 대시보드</title>{STYLE}{THEME}
+<style>.hero{{text-align:center;padding:88px 0 40px}}.hero h1{{font-size:56px;font-weight:600;line-height:1.07;letter-spacing:-.015em;margin:0}}
+.hero p{{font-size:21px;line-height:1.45;color:var(--color-fg-muted);max-width:720px;margin:18px auto 0}}
+.cards{{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px}}
+.cards a{{display:flex;flex-direction:column;align-items:center;text-align:center;padding:48px 28px;border-radius:22px;background:var(--color-panel);color:var(--color-fg);text-decoration:none;transition:transform .2s}}
+.cards a:hover{{transform:scale(1.01)}} .cards b{{font-size:36px;font-weight:600;letter-spacing:-.01em}}
+.cards .d{{font-size:17px;margin-top:8px}} .cards .m{{font-size:13px;color:var(--color-fg-muted);margin-top:10px}}
+.cards .nq-pill{{margin-top:22px;font-size:15px}}
+@media (max-width:734px){{.hero{{padding:48px 0 28px}}.hero h1{{font-size:36px}}.hero p{{font-size:17px}}.cards b{{font-size:28px}}}}</style></head>
+<body>{gnav("index.html")}<div id='dash-root'>
+<section class='hero'><h1>종목·주가·샤프 지수 대시보드</h1><p>종목별 샤프 지수, CAPM·3요인 베타와 요구수익률, 가치 평가(역산 성장률·PVGO), Treynor-Black 참고 비중을 원하는 기간으로 비교합니다.</p></section>
+<div class='cards'><a href='nasdaq100.html'><b>나스닥100</b><span class='d'>미국 대형 기술·성장주</span><span class='m'>{mn['n']}개 종목 · 무위험수익률 미국 13주 국채 · {mn['end']} 기준</span><span class='nq-pill'>살펴보기</span></a>
+<a href='kospi200.html'><b>코스피200</b><span class='d'>한국 대표 200개 종목</span><span class='m'>{mk['n']}개 종목 · 무위험수익률 한국 3개월 금리 · {mk['end']} 기준</span><span class='nq-pill'>살펴보기</span></a></div>
 </div>{foot('Yahoo Finance(나스닥100), 네이버 금융(코스피200)', max(mn['end'], mk['end']))}</body></html>"""
 (SITE / "index.html").write_text(index, encoding="utf-8")
 print("index.html")
