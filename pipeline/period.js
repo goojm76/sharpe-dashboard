@@ -8,6 +8,7 @@
   const TD = 252;
   const MIN_DAYS = 10;
   const P = (window.nqP = { from: 0, to: N - 1, key: '1y', msg: '' });
+  const F = D.ff || null; // 3요인 일별 수익률 (없으면 3요인 계산 생략)
 
   const shift = (iso, years, months) => {
     const d = new Date(iso + 'T00:00:00Z');
@@ -58,6 +59,31 @@
     };
   }
 
+  // 3요인 회귀 y = a + b·mktrf + s·smb + h·hml + e (정규방정식, 가우스 소거)
+  const FF_MIN = 20;
+  function regress3(ys, X) {
+    const n = ys.length, k = 4;
+    const none = { FFb: null, FFs: null, FFh: null, FFR2: null, FFn: n };
+    if (n < FF_MIN) return none;
+    const A = Array.from({ length: k }, () => new Array(k + 1).fill(0));
+    for (let i = 0; i < n; i++) {
+      const x = [1, X[i][0], X[i][1], X[i][2]];
+      for (let r = 0; r < k; r++) { for (let c = 0; c < k; c++) A[r][c] += x[r] * x[c]; A[r][k] += x[r] * ys[i]; }
+    }
+    for (let c = 0; c < k; c++) {
+      let piv = c;
+      for (let r = c + 1; r < k; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
+      if (Math.abs(A[piv][c]) < 1e-14) return none;
+      [A[c], A[piv]] = [A[piv], A[c]];
+      for (let r = 0; r < k; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let j = c; j <= k; j++) A[r][j] -= f * A[c][j]; }
+    }
+    const b = A.map((row, i) => row[k] / row[i]);
+    let my = 0; for (const y of ys) my += y; my /= n;
+    let sse = 0, sst = 0;
+    for (let i = 0; i < n; i++) { const e = ys[i] - b[0] - b[1] * X[i][0] - b[2] * X[i][1] - b[3] * X[i][2]; sse += e * e; sst += (ys[i] - my) ** 2; }
+    return { FFb: b[1], FFs: b[2], FFh: b[3], FFR2: sst > 0 ? 1 - sse / sst : null, FFn: n };
+  }
+
   function compute(from, to) {
     const rows = [];
     for (const t of Object.keys(D.px)) {
@@ -65,7 +91,7 @@
       let first = -1, last = -1;
       for (let i = from; i <= to; i++) if (a[i] != null) { if (first < 0) first = i; last = i; }
       if (first < 0) continue;
-      const r = [], ex = [], ys = [], xs = [];
+      const r = [], ex = [], ys = [], xs = [], fy = [], fx = [];
       let prev = a[first], prevI = first, peak = a[first], mdd = 0;
       for (let i = first + 1; i <= last; i++) {
         const v = a[i];
@@ -75,6 +101,8 @@
         // CAPM 회귀용: 같은 구간의 시장 초과수익률 (시장 자료가 있는 날만)
         const m0 = D.mkt[prevI], m1 = D.mkt[i];
         if (m0 != null && m1 != null) { ys.push(ri - D.rf[i]); xs.push(m1 / m0 - 1 - D.rf[i]); }
+        // 3요인 회귀용: 하루 단위 수익률이 있고 그날 요인 값이 있는 날만
+        if (F && prevI === i - 1 && F.mktrf[i] != null) { fy.push(ri - D.rf[i]); fx.push([F.mktrf[i], F.smb[i], F.hml[i]]); }
         prev = v; prevI = i;
         if (v > peak) peak = v;
         mdd = Math.min(mdd, v / peak - 1);
@@ -85,12 +113,12 @@
       const sd = (x) => { const m = mean(x); return Math.sqrt(x.reduce((s, v) => s + (v - m) ** 2, 0) / (x.length - 1)); };
       const exSd = sd(ex);
       if (!(exSd > 0)) continue;
-      const capm = regress(ys, xs);
+      const capm = regress(ys, xs), ff3 = regress3(fy, fx);
       // 12-1 모멘텀: 기간 말 기준 252거래일 전 → 21거래일 전 수익률
       const s1 = to - 252, e1 = to - 21;
       const mom = s1 >= 0 && a[s1] != null && a[e1] != null ? a[e1] / a[s1] - 1 : null;
       rows.push({
-        ...capm, Mom: mom,
+        ...capm, ...ff3, Mom: mom,
         Ticker: t, Company: D.names[t] || t, Type: t === D.bench ? '지수' : '종목',
         Sharpe: (mean(ex) / exSd) * Math.sqrt(TD),
         AnnReturn: Math.pow(a[last] / a[first], TD / n) - 1,
@@ -117,6 +145,11 @@
     let rf = 0;
     for (let i = from; i <= to; i++) rf += D.rf[i];
     P.rfAvg = (Math.pow(1 + rf / (to - from + 1), TD) - 1) * 100;
+    // 시장 초과수익률의 연 변동성 (Treynor-Black 계산용)
+    const mx = [];
+    for (let i = from + 1; i <= to; i++) if (D.mkt[i] != null && D.mkt[i - 1] != null) mx.push(D.mkt[i] / D.mkt[i - 1] - 1 - D.rf[i]);
+    const mm = mx.reduce((s, v) => s + v, 0) / mx.length;
+    P.mktVol = mx.length > 2 ? Math.sqrt(mx.reduce((s, v) => s + (v - mm) ** 2, 0) / (mx.length - 1) * TD) : null;
     syncControls();
     try { history.replaceState(null, '', key === 'custom' ? `#${D.dates[from]}_${D.dates[to]}` : `#${key}`); } catch (e) { /* file:// 등 */ }
   }

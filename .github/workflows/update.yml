@@ -1,4 +1,4 @@
-# 평일 매일 자동으로 주가를 다시 받아 샤프 지수를 계산하고 사이트를 갱신한다.
+# 평일 매일 자동으로 주가·재무 지표·요인 자료를 다시 받아 지표를 계산하고 사이트를 갱신한다.
 # 한 시장 자료를 못 받으면 그 시장 페이지는 이전 데이터를 그대로 둔다.
 name: Daily data update
 
@@ -39,6 +39,17 @@ jobs:
         continue-on-error: true
         run: python pipeline/kospi/update.py
 
+      # 가치 평가(재무 지표)·3요인 자료. 실패하면 이전 파일을 그대로 쓴다.
+      - name: Nasdaq-100 fundamentals and factors
+        id: nasdaq_fund
+        continue-on-error: true
+        run: python pipeline/nasdaq/fund.py
+
+      - name: KOSPI 200 fundamentals and factors
+        id: kospi_fund
+        continue-on-error: true
+        run: python pipeline/kospi/fund.py
+
       - name: Build pages
         run: python pipeline/build.py
 
@@ -52,7 +63,8 @@ jobs:
           git push
 
       - name: Mark run failed if a market could not be updated
-        if: steps.nasdaq.outcome == 'failure' || steps.kospi.outcome == 'failure'
+        if: steps.nasdaq.outcome == 'failure' || steps.kospi.outcome == 'failure' || steps.nasdaq_fund.outcome == 'failure' || steps.kospi_fund.outcome == 'failure'
         run: |
           echo "nasdaq: ${{ steps.nasdaq.outcome }}, kospi: ${{ steps.kospi.outcome }}"
+          echo "fundamentals: nasdaq ${{ steps.nasdaq_fund.outcome }}, kospi ${{ steps.kospi_fund.outcome }}"
           exit 1

@@ -10,6 +10,11 @@
     const adj = r.Beta == null ? null : (2 / 3) * r.Beta + 1 / 3;
     return { ...r, BetaAdj: adj, K: adj == null ? null : (rf10() + adj * C.erp) / 100 };
   };
+  C.withK = withK;
+  C.rf10 = rf10;
+  // ERP 등 공통 가정이 바뀌면 다시 그릴 표 (2·3단계 스크립트가 여기에 이름을 더한다)
+  C.deps = ['capmBody'];
+  C.redrawAll = () => C.deps.forEach((n) => dash.draw(n));
 
   dash.draw('mktName', (el) => { el.textContent = D.marketName; });
   dash.draw('rf10', (el) => { const v = rf10(); el.textContent = v == null ? '—' : v.toFixed(2); });
@@ -63,7 +68,7 @@
     erp.value = String(C.erp);
     erp.addEventListener('input', () => {
       const v = parseFloat(erp.value);
-      if (isFinite(v) && v >= 0 && v <= 20) { C.erp = v; dash.draw('capmBody'); }
+      if (isFinite(v) && v >= 0 && v <= 20) { C.erp = v; C.redrawAll(); }
     });
   }
   const q = document.getElementById('nq-csearch');
@@ -80,5 +85,5 @@
   }));
   // 비교 종목이 바뀌면 이 표의 체크 표시도 함께 갱신
   const redraw = S.redraw;
-  S.redraw = () => { redraw(); dash.draw('capmBody'); };
+  S.redraw = () => { redraw(); C.redrawAll(); };
 })();

@@ -1,0 +1,64 @@
+<section class="nq-panel" id="value">
+    <div>
+      <h2>가치 평가: 지금 주가에 들어 있는 기대</h2>
+      <p class="nq-note">적정가를 하나로 내세우지 않고, "이 주가가 정당화되려면 이익이 얼마나 성장해야 하는가"를 역산합니다. 주가는 최신 종가, 재무 지표는 <span data-draw="fundAsOf">—</span>이며, 할인율 k는 위 CAPM 표와 같습니다.</p>
+    </div>
+    <p class="nq-note" data-draw="valueMkt">—</p>
+    <div class="nq-row">
+      <label class="nq-note" for="nq-vn">고성장 기간</label>
+      <input class="nq-input nq-num" id="nq-vn" type="number" step="1" min="1" max="20" aria-label="고성장 기간(년)">
+      <span class="nq-note">년 · </span>
+      <label class="nq-note" for="nq-vgt">그 뒤 영구성장률</label>
+      <input class="nq-input nq-num" id="nq-vgt" type="number" step="0.5" min="-2" max="6" aria-label="영구성장률(%)">
+      <span class="nq-note">% · ERP는 위 CAPM 표에서 바꿉니다.</span>
+    </div>
+    <div class="nq-row">
+      <input class="nq-input" id="nq-vsearch" type="search" placeholder="종목명·코드 검색" aria-label="가치 평가 표 검색" autocomplete="off">
+    </div>
+    <div class="nq-tablewrap nq-scroll">
+      <table class="nq-table" id="value-table">
+        <thead><tr>
+          <th class="l">비교</th>
+          <th class="l"><button type="button" data-vsort="Company">종목명</button></th>
+          <th class="l"><button type="button" data-vsort="Ticker">코드</button></th>
+          <th><button type="button" data-vsort="P0">주가</button></th>
+          <th><button type="button" data-vsort="PE">PER 후행</button></th>
+          <th><button type="button" data-vsort="FPE">PER 선행</button></th>
+          <th><button type="button" data-vsort="PB">PBR</button></th>
+          <th><button type="button" data-vsort="DY">배당수익률</button></th>
+          <th><button type="button" data-vsort="ROE">ROE</button></th>
+          <th><button type="button" data-vsort="K">요구수익률 k</button></th>
+          <th><button type="button" data-vsort="Spread">ROE − k</button></th>
+          <th aria-sort="descending"><button type="button" data-vsort="PVGO">PVGO 비중</button></th>
+          <th><button type="button" data-vsort="GImp">필요 성장률 (연)</button></th>
+          <th><button type="button" data-vsort="GCons">컨센서스 이익성장률</button></th>
+          <th><button type="button" data-vsort="GSust">지속가능 성장률</button></th>
+          <th><button type="button" data-vsort="EVEBITDA">EV/EBITDA</button></th>
+        </tr></thead>
+        <tbody data-draw="valueBody"></tbody>
+      </table>
+    </div>
+    <details class="nq-help">
+      <summary>각 열을 읽는 법</summary>
+      <ul>
+        <li><b>PER 선행</b>은 애널리스트 추정 EPS(E1) 기준입니다. 흐리게 표시된 값은 추정치가 없어 후행 EPS로 대신한 것입니다.</li>
+        <li><b>ROE − k</b>: ROE가 요구수익률 k보다 낮으면(빨간색) 이익을 재투자할수록 가치가 줄어듭니다. 이런 회사는 성장보다 배당이 주주에게 낫습니다.</li>
+        <li><b>PVGO 비중</b> = 1 − (E1 ÷ k) ÷ 주가. 주가 중 "지금 이익이 그대로 이어질 때의 가치"를 넘는 부분, 즉 미래 성장 기대가 차지하는 몫입니다. 높을수록 실적 실망에 크게 흔들릴 수 있습니다. 음수면 주가가 성장 없는 가치보다도 낮다는 뜻입니다.</li>
+        <li><b>필요 성장률</b>: 할인율 k로 2단계 모형을 풀어, 지금 주가를 정당화하려면 고성장 기간 동안 이익이 매년 얼마나 늘어야 하는지 역산한 값입니다.
+          <ul>
+            <li>고성장 기간에는 성장에 필요한 만큼(성장률 ÷ ROE)을 재투자하고 나머지를 주주에게 돌려준다고 봅니다.</li>
+            <li>그 뒤에는 초과이익이 사라진다(ROE = k)고 가정해, 영구성장률이 가치에 주는 영향이 작습니다.</li>
+            <li>성장률이 0이면 가치는 정확히 E1 ÷ k가 되어 PVGO와 맞물립니다.</li>
+            <li>배당성향은 0~100%로 제한합니다. 성장률이 음수면 이익을 모두 돌려주고, 성장률이 ROE보다 높으면 전부 재투자한다고 봅니다.</li>
+            <li>성장률이 음수로 나오면, 시장이 이익 감소(예: 경기 정점 이익)를 예상한다는 뜻입니다.</li>
+            <li>컨센서스 이익성장률과 비교해 보세요. 필요 성장률이 훨씬 높으면 기대가 많이 반영된 주가입니다.</li>
+          </ul></li>
+        <li><b>지속가능 성장률</b> = ROE × (1 − 배당성향). 외부 자금 없이 이익 재투자만으로 낼 수 있는 성장률입니다. 자사주 매입이 많아 자본이 작은 회사는 ROE가 부풀려져 이 값도 과장됩니다.</li>
+        <li>이익이 적자이거나, ROE가 k보다 낮아 성장으로 주가를 설명할 수 없는 종목은 "—"로 표시합니다. 칸에 마우스를 올리면 이유가 보입니다.</li>
+        <li><b>EV/EBITDA</b>는 미국 종목만 있고, 금융주는 의미가 없어 뺐습니다.</li>
+        <li>한국 ROE는 EPS ÷ BPS로 근사했고, 한국 재무 지표는 네이버 금융이 보여 주는 최근 결산·추정치입니다.</li>
+        <li>싸 보이는 종목(낮은 PER·PBR)이 공짜 이익을 뜻하지는 않습니다. 경기 위험 같은 위험 보상일 수 있습니다.</li>
+      </ul>
+    </details>
+  </section>
+

@@ -14,6 +14,10 @@ D3 = (HERE / "vendor" / "d3.min.js").read_text(encoding="utf-8")
 PERIOD_JS = (HERE / "period.js").read_text(encoding="utf-8")
 CAPM_JS = (HERE / "capm.js").read_text(encoding="utf-8")
 CAPM_UI = (HERE / "capm_ui.html").read_text(encoding="utf-8")
+VALUE_JS = (HERE / "value.js").read_text(encoding="utf-8")
+VALUE_UI = (HERE / "value_ui.html").read_text(encoding="utf-8")
+TB_JS = (HERE / "tb.js").read_text(encoding="utf-8")
+TB_UI = (HERE / "tb_ui.html").read_text(encoding="utf-8")
 NOW = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M")
 
 STYLE = """<style>
@@ -32,7 +36,7 @@ body{margin:0;background:var(--color-bg);font-family:var(--font-anthropic-sans)}
 .site-foot{max-width:1200px;margin:0 auto;padding:0 16px 32px;color:#666;font-size:12px}
 .nq-pseg{flex-wrap:wrap}.nq-seg .nq-btn+.nq-btn{margin-left:-1px}.nq-btn:disabled{opacity:.4;cursor:default}
 .nq-date{width:150px}.nq-plabel{font-size:14px;margin-right:4px}
-.nq-num{width:80px}.nq-weak{color:var(--color-fg-muted)}.nq-help{font-size:12px;color:var(--color-fg-muted)}.nq-help summary{cursor:pointer;color:var(--color-fg)}.nq-help li{margin:4px 0}
+.nq-num{width:80px}#factor h3{font-size:15px;margin:8px 0 0}.nq-weak{color:var(--color-fg-muted)}.nq-help{font-size:12px;color:var(--color-fg-muted)}.nq-help summary{cursor:pointer;color:var(--color-fg)}.nq-help li{margin:4px 0}
 </style>"""
 
 DASH = """<script>
@@ -71,7 +75,7 @@ def foot(src, end):
             f'데이터 기준일 {end} · 마지막 업데이트 {NOW} (한국 시간, 평일 매일 자동 갱신)</p>')
 
 
-def build(folder, out_name, title, src, market_name, erp):
+def build(folder, out_name, title, src, market_name, erp, g_t, prem):
     d = HERE / folder
     meta = json.loads((d / "site_meta.json").read_text(encoding="utf-8"))
     page = (d / "template.html").read_text(encoding="utf-8")
@@ -81,7 +85,7 @@ def build(folder, out_name, title, src, market_name, erp):
         page = page.replace("{{" + k + "}}", v)
     assert "{{" not in page, f"unfilled placeholder in {folder}"
     assert page.count('<details id="notes">') == 1
-    page = page.replace('<details id="notes">', CAPM_UI + '<details id="notes">')
+    page = page.replace('<details id="notes">', CAPM_UI + VALUE_UI + TB_UI + '<details id="notes">')
     stats = json.loads((d / "web_stats.json").read_text(encoding="utf-8"))["rows"]
     names = {r["Ticker"]: r["Company"] for r in stats}
     bench = next(r["Ticker"] for r in stats if r["Type"] == "지수")
@@ -96,6 +100,16 @@ def build(folder, out_name, title, src, market_name, erp):
         mk = {r["Date"]: r for r in csv.DictReader(f)}
     mkt = [float(mk[x]["market"]) if mk.get(x, {}).get("market") else None for x in dates]
     rf10 = [float(mk[x]["rf10"]) for x in dates]
+    # 2·3단계: 재무 지표와 3요인 일별 수익률 (없으면 해당 표는 '자료 없음'으로 표시)
+    fund = json.loads((d / "web_fund.json").read_text(encoding="utf-8")) if (d / "web_fund.json").exists() else None
+    if fund:
+        fund["rows"] = {t: {k: v for k, v in f.items() if k not in ("sector", "pbr")} for t, f in fund["rows"].items()}
+    ff = ff_meta = None
+    if (d / "web_factors.csv").exists():
+        with open(d / "web_factors.csv", encoding="utf-8") as f:
+            fr = {r["Date"]: r for r in csv.DictReader(f)}
+        ff = {c: [float(fr[x][c]) if fr.get(x, {}).get(c) else None for x in dates] for c in ("mktrf", "smb", "hml")}
+        ff_meta = json.loads((d / "web_factors_meta.json").read_text(encoding="utf-8"))
 
     def num(v):  # 빈칸은 null, 정수로 떨어지는 값은 정수로 (파일 크기 줄이기)
         if v == "":
@@ -107,22 +121,23 @@ def build(folder, out_name, title, src, market_name, erp):
     for c in cols:  # 이름이 없는 종목(드묾)은 코드로 표시
         names.setdefault(c, c)
     data = json.dumps({"dates": dates, "px": px, "rf": [rf[x] for x in dates], "names": names, "bench": bench,
-                       "mkt": mkt, "rf10": rf10, "marketName": market_name, "erp": erp},
+                       "mkt": mkt, "rf10": rf10, "marketName": market_name, "erp": erp,
+                       "fund": fund, "ff": ff, "ffMeta": ff_meta, "gT": g_t, "prem": prem},
                       ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     doc = ("<!DOCTYPE html><html lang='ko'><head><meta charset='utf-8'>"
            "<meta name='viewport' content='width=device-width, initial-scale=1'>"
            f"<title>{title}</title>{STYLE}</head><body>{NAV}"
            f"<script>{D3}</script><script>const DATA = {data};</script>{DASH}<script>{PERIOD_JS}</script>"
-           f"<div id='dash-root'>{page}</div><script>{CAPM_JS}</script>{RUN}{foot(src, meta['end'])}</body></html>")
+           f"<div id='dash-root'>{page}</div><script>{CAPM_JS}</script><script>{VALUE_JS}</script><script>{TB_JS}</script>{RUN}{foot(src, meta['end'])}</body></html>")
     (SITE / out_name).write_text(doc, encoding="utf-8")
     print(out_name, f"{len(doc) / 1e6:.2f} MB", meta["end"])
     return meta
 
 
 mn = build("nasdaq", "nasdaq100.html", "나스닥100 종목·주가·샤프지수 비교", "Yahoo Finance",
-           "S&P 500, SPY 배당 반영", 5.0)
+           "S&P 500, SPY 배당 반영", 5.0, 0.03, {"smb": 2.0, "hml": 3.0})
 mk = build("kospi", "kospi200.html", "코스피200 종목·주가·샤프지수 비교", "네이버 금융",
-           "코스피200 지수", 6.0)
+           "코스피200 지수", 6.0, 0.02, {"smb": 2.0, "hml": 3.0})
 
 index = f"""<!DOCTYPE html><html lang='ko'><head><meta charset='utf-8'>
 <meta name='viewport' content='width=device-width, initial-scale=1'><title>샤프지수 대시보드</title>{STYLE}
@@ -130,7 +145,7 @@ index = f"""<!DOCTYPE html><html lang='ko'><head><meta charset='utf-8'>
 .cards a{{display:block;padding:20px;border:1px solid var(--color-border-line);border-radius:8px;background:var(--color-panel);color:var(--color-fg);text-decoration:none}}
 .cards a:hover{{border-color:#257de0}} .cards b{{font-size:18px}} .cards span{{display:block;color:#666;font-size:13px;margin-top:6px}}
 h1{{font-family:var(--font-anthropic-serif);font-weight:400}}</style></head><body><div id='dash-root'>
-<h1>종목·주가·샤프지수 대시보드</h1><p style='color:#666;font-size:14px'>최근 1년 일별 주가로 계산한 종목별 샤프 지수를 비교합니다.</p>
+<h1>종목·주가·샤프지수 대시보드</h1><p style='color:#666;font-size:14px'>종목별 샤프 지수, CAPM·3요인 베타와 요구수익률, 가치 평가(역산 성장률·PVGO), Treynor-Black 참고 비중을 원하는 기간으로 비교합니다.</p>
 <div class='cards'><a href='nasdaq100.html'><b>나스닥100</b><span>{mn['n']}개 종목 · 무위험수익률 미국 13주 국채 · {mn['end']} 기준</span></a>
 <a href='kospi200.html'><b>코스피200</b><span>{mk['n']}개 종목 · 무위험수익률 한국 3개월 금리 · {mk['end']} 기준</span></a></div>
 </div>{foot('Yahoo Finance(나스닥100), 네이버 금융(코스피200)', max(mn['end'], mk['end']))}</body></html>"""
