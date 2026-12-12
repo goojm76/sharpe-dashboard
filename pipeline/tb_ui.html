@@ -4,27 +4,6 @@
       <p class="nq-note">CAPM k와 3요인(시장·규모·가치) k를 나란히 놓아 할인율이 모형에 따라 얼마나 달라지는지 보여 줍니다. 알파는 내재수익률(지금 주가에 사면 기대되는 수익률)에서 요구수익률을 뺀 값입니다.</p>
       <p class="nq-note" data-draw="ffInfo">—</p>
     </div>
-    <div class="nq-row">
-      <label class="nq-note" for="nq-smbp">SMB 프리미엄</label>
-      <input class="nq-input nq-num" id="nq-smbp" type="number" step="0.5" min="-10" max="10" aria-label="SMB 프리미엄(%)">
-      <span class="nq-note">%</span>
-      <label class="nq-note" for="nq-hmlp">HML 프리미엄</label>
-      <input class="nq-input nq-num" id="nq-hmlp" type="number" step="0.5" min="-10" max="10" aria-label="HML 프리미엄(%)">
-      <span class="nq-note">% (연, 가정값)</span>
-    </div>
-    <div class="nq-row">
-      <label class="nq-note" for="nq-gsrc">내재수익률의 성장률 가정</label>
-      <select class="nq-input" id="nq-gsrc">
-        <option value="cons">컨센서스 이익성장률</option>
-        <option value="sust">지속가능 성장률 (ROE×유보율)</option>
-      </select>
-      <label class="nq-note" for="nq-gcap">상한</label>
-      <input class="nq-input nq-num" id="nq-gcap" type="number" step="5" min="0" max="100" aria-label="성장률 상한(%)">
-      <span class="nq-note">% · 컨센서스 이익성장률 = 추정 EPS ÷ 후행 EPS − 1. 고성장 기간·영구성장률은 위 가치 평가 표와 같습니다.</span>
-    </div>
-    <div class="nq-row">
-      <input class="nq-input" id="nq-tsearch" type="search" placeholder="종목명·코드 검색" aria-label="3요인 표 검색" autocomplete="off">
-    </div>
     <div class="nq-tablewrap nq-scroll">
       <table class="nq-table" id="ff-table">
         <thead><tr>
@@ -78,9 +57,9 @@
     <details class="nq-help">
       <summary>계산 방법과 주의할 점</summary>
       <ul>
-        <li><b>3요인 k</b> = 10년 국채금리 + 시장 β × ERP + s × SMB 프리미엄 + h × HML 프리미엄. 요인 베타는 선택 기간의 일별 초과수익률을 세 요인에 회귀해 구했습니다. 프리미엄은 가정값이니 바꿔 보며 범위로 보세요.</li>
+        <li><b>3요인 k</b> = 10년 국채금리 + 시장 β × ERP + s × SMB 프리미엄 + h × HML 프리미엄. 요인 베타는 선택 기간의 일별 초과수익률을 세 요인에 회귀해 구했습니다. 프리미엄은 가정값이니 ‘가정 설정’에서 바꿔 보며 범위로 보세요.</li>
         <li>s가 양수면 소형주처럼, h가 양수면 가치주처럼 움직인다는 뜻입니다. 성장주는 보통 h가 음수라 3요인 k가 CAPM k보다 낮게 나옵니다.</li>
-        <li><b>내재수익률</b>: 가치 평가 표와 같은 2단계 모형에서, 성장률을 위에서 고른 가정으로 두고 지금 주가와 같아지는 할인율을 구한 값입니다.
+        <li><b>내재수익률</b>: 가치 평가 표와 같은 2단계 모형에서, 성장률을 ‘가정 설정’에서 고른 가정(컨센서스 이익성장률 = 추정 EPS ÷ 후행 EPS − 1, 또는 ROE × 유보율)으로 두고 지금 주가와 같아지는 할인율을 구한 값입니다.
           <ul>
             <li>성장률을 주가에서 역산한 값(필요 성장률)으로 쓰면 내재수익률이 k와 같아져 알파가 항상 0이 됩니다. 그래서 주가와 무관한 성장률을 씁니다.</li>
             <li>컨센서스 성장률은 1년치 추정을 고성장 기간 내내 이어 간다고 보는 것이라 낙관적일 수 있습니다. 상한으로 잘라 내고, 잘라 낸 값은 흐리게 표시합니다.</li>

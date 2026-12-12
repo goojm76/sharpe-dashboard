@@ -5,6 +5,7 @@
 import csv
 import html
 import json
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -18,6 +19,8 @@ VALUE_JS = (HERE / "value.js").read_text(encoding="utf-8")
 VALUE_UI = (HERE / "value_ui.html").read_text(encoding="utf-8")
 TB_JS = (HERE / "tb.js").read_text(encoding="utf-8")
 TB_UI = (HERE / "tb_ui.html").read_text(encoding="utf-8")
+ASSUME_UI = (HERE / "assume_ui.html").read_text(encoding="utf-8")
+UX_JS = (HERE / "ux.js").read_text(encoding="utf-8")
 NOW = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M")
 
 STYLE = """<style>
@@ -33,6 +36,37 @@ body{margin:0;background:var(--color-bg);font-family:var(--font-anthropic-sans)}
 #dash-root{max-width:1200px;margin:0 auto;padding:24px 16px 48px}
 .site-nav{max-width:1200px;margin:0 auto;padding:12px 16px 0;font-size:13px}
 .site-nav a{color:#1757ac;margin-right:16px;text-decoration:none}
+[hidden]{display:none!important}
+/* 상단 고정 바 */
+.topbar{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.96);backdrop-filter:blur(6px);border-bottom:1px solid var(--color-border-line)}
+.topbar-in{max-width:1200px;margin:0 auto;padding:8px 16px;display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;font-size:13px}
+.topbar a{color:#1757ac;text-decoration:none}.topbar a[aria-current="page"]{color:var(--color-fg);font-weight:600}
+.topbar .grp{display:flex;gap:12px;align-items:center}
+.topbar .sec{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;flex:1 1 auto;min-width:0}
+.topbar .sec button{all:unset;cursor:pointer;padding:3px 8px;border-radius:999px;color:var(--color-fg-muted);white-space:nowrap}
+.topbar .sec button:hover,.topbar .sec button:focus-visible{background:#f0f0f0;color:var(--color-fg)}
+.topbar .per{color:var(--color-fg-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.topbar .nq-btn{padding:4px 10px}
+#dash-root section,#dash-root details,#dash-root header{scroll-margin-top:64px}
+/* 처음 방문 안내 */
+.nq-guide{position:relative;background:#eef5ff;border:1px solid #cfe0fb;border-radius:8px;padding:12px 40px 12px 14px;font-size:13px;line-height:1.6}
+.nq-guide ol{margin:4px 0 0;padding-left:20px}.nq-guide button.x{position:absolute;top:6px;right:8px;all:unset;cursor:pointer;font-size:18px;color:#555;padding:2px 6px}
+.nq-guide button.x{position:absolute;top:6px;right:8px}
+/* 가정 설정 */
+.nq-between{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.nq-fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.nq-field{display:flex;flex-direction:column;gap:4px;background:var(--color-bg);border:1px solid var(--color-border-line);border-radius:8px;padding:10px 12px}
+.nq-field .t{font-size:13px;font-weight:600}.nq-field .i{display:flex;align-items:center;gap:6px;font-size:13px}
+.nq-field small{color:var(--color-fg-muted);font-size:11.5px;line-height:1.45}.nq-field select.nq-input{width:100%}
+/* 종목 표 탭 */
+.nq-tabbar{position:sticky;top:41px;z-index:10}
+.nq-tabs{display:flex;gap:4px;flex-wrap:wrap}
+.nq-tabs button{font:inherit;font-size:14px;padding:7px 14px;border:1px solid var(--color-border-line);border-radius:999px;background:var(--color-bg);color:var(--color-fg);cursor:pointer}
+.nq-tabs button[aria-selected="true"]{background:var(--color-fg);color:var(--color-bg);border-color:var(--color-fg)}
+.nq-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.nq-hint{text-decoration:underline dotted #aaa;text-underline-offset:3px}
+.nq-table td.co{max-width:200px}
+@media (max-width:640px){.topbar{position:static}.topbar .per{display:none}#dash-root section,#dash-root details,#dash-root header{scroll-margin-top:8px}.nq-tabbar{position:static}.nq-table td.co{max-width:120px}#dash-root{padding-top:16px}}
 .site-foot{max-width:1200px;margin:0 auto;padding:0 16px 32px;color:#666;font-size:12px}
 .nq-pseg{flex-wrap:wrap}.nq-seg .nq-btn+.nq-btn{margin-left:-1px}.nq-btn:disabled{opacity:.4;cursor:default}
 .nq-date{width:150px}.nq-plabel{font-size:14px;margin-right:4px}
@@ -66,8 +100,40 @@ let rt; let lastW = window.innerWidth;
 window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (window.innerWidth !== lastW) { lastW = window.innerWidth; drawAll(); } }, 150); });
 </script>"""
 
-NAV = ('<nav class="site-nav"><a href="index.html">목록</a><a href="nasdaq100.html">나스닥100</a>'
-       '<a href="kospi200.html">코스피200</a></nav>')
+def topbar(current):
+    links = "".join(f'<a href="{h}"{" aria-current=\"page\"" if h == current else ""}>{t}</a>'
+                    for h, t in (("index.html", "목록"), ("nasdaq100.html", "나스닥100"), ("kospi200.html", "코스피200")))
+    sec = "".join(f'<button type="button" data-go="{i}">{t}</button>' for i, t in (
+        ("top", "요약"), ("compare", "종목 비교"), ("risk-return", "산점도"), ("assume", "가정 설정"),
+        ("tables", "종목 표"), ("notes", "계산 방법")))
+    return (f'<header class="topbar"><div class="topbar-in"><nav class="grp" aria-label="사이트">{links}</nav>'
+            f'<nav class="sec" aria-label="이 페이지 바로가기">{sec}</nav>'
+            '<span class="per" data-draw="periodText">—</span>'
+            '<button class="nq-btn" type="button" id="nq-help-open" title="사용 안내 다시 보기">사용법</button>'
+            '<button class="nq-btn" type="button" id="nq-share" title="지금 보고 있는 기간·탭·비교 종목·가정을 담은 주소를 복사합니다">링크 복사</button>'
+            '</div></header>')
+
+
+GUIDE = """<div class="nq-guide" id="nq-guide" hidden>
+    <b>이렇게 보세요</b>
+    <ol>
+      <li><b>분석 기간</b>을 고릅니다 (1개월~3년 또는 날짜 직접 선택).</li>
+      <li><b>종목 비교</b>에 관심 종목을 최대 8개까지 넣고 주가 흐름을 비교합니다.</li>
+      <li>아래 <b>종목 표</b>의 탭에서 성과 → 위험·CAPM → 가치 평가 → 요인·투자 비중 순으로 봅니다. 열 이름에 마우스를 올리면 뜻이 나옵니다.</li>
+      <li>요구수익률·가치 평가의 가정은 <b>가정 설정</b>에서 한 번에 바꾸고, 보고 있는 화면은 위의 <b>링크 복사</b>로 그대로 공유할 수 있습니다.</li>
+    </ol>
+    <button type="button" class="x" id="nq-guide-x" aria-label="안내 닫기">×</button>
+  </div>"""
+
+
+def tabbar(placeholder):
+    tabs = "".join(f'<button type="button" role="tab" data-tab="{k}" aria-controls="{k}">{t}</button>'
+                   for k, t in (("all", "성과"), ("capm", "위험·CAPM"), ("value", "가치 평가"), ("factor", "요인·투자 비중")))
+    return (f'<section class="nq-panel nq-tabbar" id="tables" aria-label="종목 표"><div class="nq-between">'
+            f'<div class="nq-tabs" id="nq-tabs" role="tablist" aria-label="종목 표 보기">{tabs}</div>'
+            f'<div class="nq-tools"><input class="nq-input" id="nq-search" type="search" placeholder="{placeholder}" aria-label="종목 검색 (모든 탭)" autocomplete="off">'
+            '<button class="nq-btn" type="button" id="nq-csv" title="지금 탭의 표를 보이는 순서대로 엑셀용 CSV로 저장합니다">CSV 내려받기</button></div></div>'
+            '<p class="nq-note" id="nq-tabhint"></p></section>')
 
 
 def foot(src, end):
@@ -75,7 +141,7 @@ def foot(src, end):
             f'데이터 기준일 {end} · 마지막 업데이트 {NOW} (한국 시간, 평일 매일 자동 갱신)</p>')
 
 
-def build(folder, out_name, title, src, market_name, erp, g_t, prem):
+def build(folder, out_name, title, src, market_name, erp, g_t, prem, placeholder):
     d = HERE / folder
     meta = json.loads((d / "site_meta.json").read_text(encoding="utf-8"))
     page = (d / "template.html").read_text(encoding="utf-8")
@@ -85,7 +151,14 @@ def build(folder, out_name, title, src, market_name, erp, g_t, prem):
         page = page.replace("{{" + k + "}}", v)
     assert "{{" not in page, f"unfilled placeholder in {folder}"
     assert page.count('<details id="notes">') == 1
-    page = page.replace('<details id="notes">', CAPM_UI + VALUE_UI + TB_UI + '<details id="notes">')
+    # 화면 순서: 요약 → (안내) → 기간 → 지표 → 비교 → 산점도 → 가정 설정 → 종목 표 탭(성과·CAPM·가치·요인) → 계산 방법
+    m = re.search(r'\n[ \t]*<section class="nq-panel" id="all">.*?</section>\n', page, re.S)
+    assert m, "all-table section not found"
+    all_sec = m.group(0)
+    page = page.replace(all_sec, "\n")
+    page = page.replace('<details id="notes">', ASSUME_UI + tabbar(placeholder) + all_sec + CAPM_UI + VALUE_UI + TB_UI + '<details id="notes">')
+    assert page.count("</header>") == 1
+    page = page.replace("</header>", "</header>\n  " + GUIDE, 1)
     stats = json.loads((d / "web_stats.json").read_text(encoding="utf-8"))["rows"]
     names = {r["Ticker"]: r["Company"] for r in stats}
     bench = next(r["Ticker"] for r in stats if r["Type"] == "지수")
@@ -126,18 +199,18 @@ def build(folder, out_name, title, src, market_name, erp, g_t, prem):
                       ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     doc = ("<!DOCTYPE html><html lang='ko'><head><meta charset='utf-8'>"
            "<meta name='viewport' content='width=device-width, initial-scale=1'>"
-           f"<title>{title}</title>{STYLE}</head><body>{NAV}"
+           f"<title>{title}</title>{STYLE}</head><body>{topbar(out_name)}"
            f"<script>{D3}</script><script>const DATA = {data};</script>{DASH}<script>{PERIOD_JS}</script>"
-           f"<div id='dash-root'>{page}</div><script>{CAPM_JS}</script><script>{VALUE_JS}</script><script>{TB_JS}</script>{RUN}{foot(src, meta['end'])}</body></html>")
+           f"<div id='dash-root'>{page}</div><script>{CAPM_JS}</script><script>{VALUE_JS}</script><script>{TB_JS}</script>{RUN}<script>{UX_JS}</script>{foot(src, meta['end'])}</body></html>")
     (SITE / out_name).write_text(doc, encoding="utf-8")
     print(out_name, f"{len(doc) / 1e6:.2f} MB", meta["end"])
     return meta
 
 
 mn = build("nasdaq", "nasdaq100.html", "나스닥100 종목·주가·샤프 지수 비교", "Yahoo Finance",
-           "S&P 500, SPY 배당 반영", 5.0, 0.03, {"smb": 2.0, "hml": 3.0})
+           "S&P 500, SPY 배당 반영", 5.0, 0.03, {"smb": 2.0, "hml": 3.0}, "티커·회사 검색 (모든 탭)")
 mk = build("kospi", "kospi200.html", "코스피200 종목·주가·샤프 지수 비교", "네이버 금융",
-           "코스피200 지수", 6.0, 0.02, {"smb": 2.0, "hml": 3.0})
+           "코스피200 지수", 6.0, 0.02, {"smb": 2.0, "hml": 3.0}, "종목명·코드 검색 (모든 탭)")
 
 index = f"""<!DOCTYPE html><html lang='ko'><head><meta charset='utf-8'>
 <meta name='viewport' content='width=device-width, initial-scale=1'><title>샤프 지수 대시보드</title>{STYLE}

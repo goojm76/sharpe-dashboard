@@ -1,20 +1,9 @@
 <section class="nq-panel" id="value">
     <div>
       <h2>가치 평가: 지금 주가에 들어 있는 기대</h2>
-      <p class="nq-note">적정가를 하나로 내세우지 않고, "이 주가가 정당화되려면 이익이 얼마나 성장해야 하는가"를 역산합니다. 주가는 최신 종가, 재무 지표는 <span data-draw="fundAsOf">—</span>이며, 할인율 k는 위 CAPM 표와 같습니다.</p>
+      <p class="nq-note">적정가를 하나로 내세우지 않고, "이 주가가 정당화되려면 이익이 얼마나 성장해야 하는가"를 역산합니다. 주가는 최신 종가, 재무 지표는 <span data-draw="fundAsOf">—</span>이며, 할인율 k는 ‘위험·CAPM’ 탭과 같고, 고성장 기간·영구성장률은 ‘가정 설정’에서 바꿉니다.</p>
     </div>
     <p class="nq-note" data-draw="valueMkt">—</p>
-    <div class="nq-row">
-      <label class="nq-note" for="nq-vn">고성장 기간</label>
-      <input class="nq-input nq-num" id="nq-vn" type="number" step="1" min="1" max="20" aria-label="고성장 기간(년)">
-      <span class="nq-note">년 · </span>
-      <label class="nq-note" for="nq-vgt">그 뒤 영구성장률</label>
-      <input class="nq-input nq-num" id="nq-vgt" type="number" step="0.5" min="-2" max="6" aria-label="영구성장률(%)">
-      <span class="nq-note">% · ERP는 위 CAPM 표에서 바꿉니다.</span>
-    </div>
-    <div class="nq-row">
-      <input class="nq-input" id="nq-vsearch" type="search" placeholder="종목명·코드 검색" aria-label="가치 평가 표 검색" autocomplete="off">
-    </div>
     <div class="nq-tablewrap nq-scroll">
       <table class="nq-table" id="value-table">
         <thead><tr>

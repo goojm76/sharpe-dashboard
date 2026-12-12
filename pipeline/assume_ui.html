@@ -1,0 +1,50 @@
+<section class="nq-panel" id="assume">
+    <div class="nq-between">
+      <div>
+        <h2>가정 설정</h2>
+        <p class="nq-note">아래 ‘종목 표’의 요구수익률·가치 평가·요인 탭이 함께 쓰는 값입니다. 바꾸면 모든 표가 바로 다시 계산됩니다. 10년 국채금리 <b data-draw="rf10">—</b>% (<span data-draw="rf10Date">—</span>) · 시장 <span data-draw="mktName">—</span></p>
+      </div>
+      <button class="nq-btn" id="nq-reset" type="button">기본값으로</button>
+    </div>
+    <div class="nq-fields">
+      <label class="nq-field" for="nq-erp">
+        <span class="t">시장위험프리미엄 (ERP)</span>
+        <span class="i"><input class="nq-input nq-num" id="nq-erp" type="number" step="0.1" min="0" max="20"> %</span>
+        <small>시장이 무위험 채권보다 더 요구하는 연 수익률. k = 10년 국채금리 + 조정베타 × ERP</small>
+      </label>
+      <label class="nq-field" for="nq-vn">
+        <span class="t">고성장 기간</span>
+        <span class="i"><input class="nq-input nq-num" id="nq-vn" type="number" step="1" min="1" max="20"> 년</span>
+        <small>필요 성장률·내재수익률을 계산하는 2단계 모형의 1단계 길이</small>
+      </label>
+      <label class="nq-field" for="nq-vgt">
+        <span class="t">그 뒤 영구성장률</span>
+        <span class="i"><input class="nq-input nq-num" id="nq-vgt" type="number" step="0.5" min="-2" max="6"> %</span>
+        <small>고성장 기간 이후 이익이 매년 자라는 비율</small>
+      </label>
+      <label class="nq-field" for="nq-smbp">
+        <span class="t">SMB 프리미엄 (규모)</span>
+        <span class="i"><input class="nq-input nq-num" id="nq-smbp" type="number" step="0.5" min="-10" max="10"> %</span>
+        <small>소형주가 대형주보다 더 받는다고 보는 연 수익률 (3요인 k)</small>
+      </label>
+      <label class="nq-field" for="nq-hmlp">
+        <span class="t">HML 프리미엄 (가치)</span>
+        <span class="i"><input class="nq-input nq-num" id="nq-hmlp" type="number" step="0.5" min="-10" max="10"> %</span>
+        <small>가치주가 성장주보다 더 받는다고 보는 연 수익률 (3요인 k)</small>
+      </label>
+      <label class="nq-field" for="nq-gsrc">
+        <span class="t">내재수익률의 성장률 가정</span>
+        <span class="i"><select class="nq-input" id="nq-gsrc">
+          <option value="cons">컨센서스 이익성장률</option>
+          <option value="sust">지속가능 성장률 (ROE×유보율)</option>
+        </select></span>
+        <small>컨센서스 = 추정 EPS ÷ 후행 EPS − 1. 주가에서 역산하지 않은 성장률이라야 알파가 0으로 순환하지 않습니다.</small>
+      </label>
+      <label class="nq-field" for="nq-gcap">
+        <span class="t">성장률 상한</span>
+        <span class="i"><input class="nq-input nq-num" id="nq-gcap" type="number" step="5" min="0" max="100"> %</span>
+        <small>가정 성장률이 이보다 크면 잘라 냅니다 (하한 −20%)</small>
+      </label>
+    </div>
+  </section>
+

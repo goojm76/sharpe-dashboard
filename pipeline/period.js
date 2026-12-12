@@ -208,7 +208,9 @@
     if (btn) btn.addEventListener('click', go);
     [f, t].forEach((el) => el && el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } }));
 
-    const h = decodeURIComponent((location.hash || '').slice(1));
+    // 주소 #뒤: '기간' 또는 '기간&tab=…&sel=…'(공유 링크). 기간만 여기서 쓰고 나머지는 ux.js가 쓴다.
+    P.initHash = (location.hash || '').slice(1);
+    const h = decodeURIComponent(P.initHash).split('&')[0];
     const m = h.match(/^(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})$/);
     if (!(m && P.setCustom(m[1], m[2])) && !P.setPreset(h)) P.setPreset('1y');
     P.msg = '';
