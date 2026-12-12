@@ -532,7 +532,7 @@ window.dash = {
         <li><b>PVGO 비중</b> = 1 − (E1 ÷ k) ÷ 주가. 주가 중 "지금 이익이 그대로 이어질 때의 가치"를 넘는 부분, 즉 미래 성장 기대가 차지하는 몫입니다. 높을수록 실적 실망에 크게 흔들릴 수 있습니다. 음수면 주가가 성장 없는 가치보다도 낮다는 뜻입니다.</li>
         <li><b>필요 성장률</b>: 할인율 k로 2단계 모형을 풀어, 지금 주가를 정당화하려면 고성장 기간 동안 이익이 매년 얼마나 늘어야 하는지 역산한 값입니다.
           <ul>
-            <li>고성장 기간에는 성장에 필요한 만큼(성장률 ÷ ROE)을 재투자하고 나머지를 주주에게 돌려준다고 봅니다.</li>
+            <li>고성장 기간에는 성장에 필요한 만큼(성장률 ÷ ROE)을 재투자하고 나머지를 주주에게 돌려준다고 봅니다. 그해 재투자가 다음 해 성장을 만든다고 보아, 고성장 기간의 마지막 해에는 영구성장률만큼만 재투자합니다.</li>
             <li>그 뒤에는 초과이익이 사라진다(ROE = k)고 가정해, 영구성장률이 가치에 주는 영향이 작습니다.</li>
             <li>성장률이 0이면 가치는 정확히 E1 ÷ k가 되어 PVGO와 맞물립니다.</li>
             <li>배당성향은 0~100%로 제한합니다. 성장률이 음수면 이익을 모두 돌려주고, 성장률이 ROE보다 높으면 전부 재투자한다고 봅니다.</li>
@@ -1110,7 +1110,8 @@ window.nq = window.nq || { sel: [], slots: {}, mode: 'ret', sort: { key: 'Sharpe
 })();
 </script><script>// 2단계: 재무 지표와 "지금 주가에 들어 있는 기대" (역산 성장률, PVGO).
 // 가치 모형(2단계 이익 모형):
-//   1~N년: 이익 E_t = E1·(1+g)^(t−1), 성장에 필요한 재투자율 = g ÷ ROE, 나머지(1 − g/ROE)를 주주에게 돌려준다.
+//   1~N년: 이익 E_t = E1·(1+g)^(t−1). 그해 재투자가 다음 해 성장을 만든다고 보아,
+//          1~(N−1)년에는 g ÷ ROE를 재투자하고 N년에는 영구성장률만큼(gT ÷ ROE)만 재투자한다. 나머지를 주주에게 돌려준다.
 //          배당성향은 0~100%로 제한한다(이익보다 많이 돌려주거나 증자로 성장하는 경우는 다루지 않음).
 //   N년 뒤: 초과이익이 사라져(ROE = 할인율) 가치 = E_(N+1) ÷ 할인율, E_(N+1) = E_N·(1+gT).
 //   g = 0이고 gT = 0이면 가치 = E1 ÷ k로, PVGO의 "성장 없는 가치"와 같다.
@@ -1128,9 +1129,10 @@ window.nq = window.nq || { sel: [], slots: {}, mode: 'ret', sort: { key: 'Sharpe
   // 2단계 모형 가치. r = 할인율, roe = 재투자 수익률 (없으면 할인율로 두어 성장이 가치에 영향을 주지 않게 한다)
   V.value = (E1, g, r, roe, N, gT) => {
     const R = roe != null && roe > 0 ? roe : r;
-    const pay = Math.min(1, Math.max(0, 1 - g / R));
+    const clamp = (x) => Math.min(1, Math.max(0, x));
+    const pay = clamp(1 - g / R), payN = clamp(1 - gT / R); // N년 재투자는 N+1년 성장(gT)을 만든다
     let v = 0, E = E1, d = 1;
-    for (let t = 1; t <= N; t++) { d *= 1 + r; v += (E * pay) / d; if (t < N) E *= 1 + g; }
+    for (let t = 1; t <= N; t++) { d *= 1 + r; v += (E * (t < N ? pay : payN)) / d; if (t < N) E *= 1 + g; }
     return v + (E * (1 + gT)) / r / d;
   };
   // f(x) = 0의 해를 격자에서 처음 부호가 바뀌는 구간을 찾아 이분법으로 구한다. 없으면 null.
@@ -1443,4 +1445,4 @@ nqPeriodInit();
 drawAll();
 let rt; let lastW = window.innerWidth;
 window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (window.innerWidth !== lastW) { lastW = window.innerWidth; drawAll(); } }, 150); });
-</script><p class="site-foot">과거 성과 지표이며 투자 권유가 아닙니다. 가격 자료 출처: 네이버 금융. 데이터 기준일 2026-12-11 · 마지막 업데이트 2026-12-12 11:03 (한국 시간, 평일 매일 자동 갱신)</p></body></html>
+</script><p class="site-foot">과거 성과 지표이며 투자 권유가 아닙니다. 가격 자료 출처: 네이버 금융. 데이터 기준일 2026-12-11 · 마지막 업데이트 2026-12-12 11:22 (한국 시간, 평일 매일 자동 갱신)</p></body></html>

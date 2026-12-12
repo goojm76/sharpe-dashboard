@@ -1,7 +1,8 @@
 """코스피200 가치 평가·요인 자료: 종목별 재무 지표(네이버 금융)와 3요인 일별 수익률(구성종목으로 직접 구성).
 
 update.py가 만든 web_prices.csv·web_rf.csv·web_market.csv를 기준으로 한다.
-출력(이 폴더): web_fund.json, web_factors.csv(일별 mktrf·smb·hml, 소수), web_factors_meta.json
+출력(이 폴더): web_fund.json, web_factors.csv(일별 mktrf·smb·hml, 소수), web_factors_meta.json,
+history/fund_YYYY-MM-DD.json.gz(그날 재무 지표와 종가 스냅샷, 나중에 신호 검증용으로 계속 쌓음)
 한국은 공개된 Fama-French 일별 요인이 없어서, 코스피200 구성종목을 현재 시가총액과 PBR로
 2×3 정렬해 SMB·HML을 만든다(시가총액 가중, 매일 재조정). 현재 값으로 과거를 나누므로 근사치다.
 """
@@ -9,7 +10,6 @@ import json
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
 from pathlib import Path
 
 import numpy as np
@@ -17,6 +17,9 @@ import pandas as pd
 import requests
 
 HERE = Path(__file__).parent
+sys.path.insert(0, str(HERE.parent))
+import snapshot  # noqa: E402  날짜별 재무 스냅샷 저장
+
 BENCH = "KPI200"
 UA = {"User-Agent": "Mozilla/5.0"}
 px = pd.read_csv(HERE / "web_prices.csv", index_col=0, dtype={0: str})
@@ -78,8 +81,9 @@ missing = [t for t in tickers if t not in fund]
 print("fundamentals:", len(fund), "/", len(tickers), "missing:", missing)
 ok = len(fund) >= len(tickers) - 10
 if ok:
+    asof = snapshot.save(HERE, fund, "네이버 금융", px)
     (HERE / "web_fund.json").write_text(json.dumps(
-        {"asof": date.today().isoformat(), "source": "네이버 금융", "rows": fund}, ensure_ascii=False), encoding="utf-8")
+        {"asof": asof, "source": "네이버 금융", "rows": fund}, ensure_ascii=False), encoding="utf-8")
 else:
     print("too many missing fundamentals; keeping previous files")
     sys.exit("fundamentals failed")

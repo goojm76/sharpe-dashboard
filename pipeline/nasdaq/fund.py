@@ -1,7 +1,8 @@
 """나스닥100 가치 평가·요인 자료: 종목별 재무 지표(yfinance)와 Fama-French 3요인 일별 수익률(Ken French 자료실).
 
 update.py가 만든 web_prices.csv의 날짜와 종목을 기준으로 한다.
-출력(이 폴더): web_fund.json(종목별 EPS·BPS·배당·ROE 등), web_factors.csv(일별 mktrf·smb·hml, 소수)
+출력(이 폴더): web_fund.json(종목별 EPS·BPS·배당·ROE 등), web_factors.csv(일별 mktrf·smb·hml, 소수),
+history/fund_YYYY-MM-DD.json.gz(그날 재무 지표와 종가 스냅샷, 나중에 신호 검증용으로 계속 쌓음)
 한쪽을 받지 못하면 그 파일은 이전 것을 그대로 둔다.
 """
 import io
@@ -10,7 +11,6 @@ import sys
 import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -18,6 +18,9 @@ import requests
 import yfinance as yf
 
 HERE = Path(__file__).parent
+sys.path.insert(0, str(HERE.parent))
+import snapshot  # noqa: E402  날짜별 재무 스냅샷 저장
+
 BENCH = "^NDX"
 dates = pd.read_csv(HERE / "web_prices.csv", usecols=[0]).iloc[:, 0].tolist()
 tickers = [c for c in pd.read_csv(HERE / "web_prices.csv", nrows=0).columns[1:] if c != BENCH]
@@ -65,8 +68,9 @@ for t, d in got.items():
     }
 print("fundamentals:", len(fund), "/", len(tickers), "missing:", [t for t in tickers if t not in fund])
 if len(fund) >= len(tickers) - 5:
+    asof = snapshot.save(HERE, fund, "Yahoo Finance", pd.read_csv(HERE / "web_prices.csv", index_col=0))
     (HERE / "web_fund.json").write_text(json.dumps(
-        {"asof": date.today().isoformat(), "source": "Yahoo Finance", "rows": fund}, ensure_ascii=False), encoding="utf-8")
+        {"asof": asof, "source": "Yahoo Finance", "rows": fund}, ensure_ascii=False), encoding="utf-8")
 else:
     ok = False
     print("too many missing fundamentals; keeping previous web_fund.json")
